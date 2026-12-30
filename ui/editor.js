@@ -1,5 +1,5 @@
+// The timeline, where one sound is edited. The rest of the window, with `state`, `view`, `soundOf` and `go`, is in board.js.
 const el = (id) => document.getElementById(id);
-const soundId = new URLSearchParams(location.search).get('id');
 
 const RULER = 28;
 const LANE = 96;
@@ -9,8 +9,10 @@ const ZOOM = { least: 4, most: 2000 }; // pixels a second
 const EDGE = 7; // pixels at the end of a clip that trim it
 const REACH = 8; // pixels from which it snaps
 
-let sound; // as it was saved
-let edit = { lanes: 1, clips: [] }; // as it is on the timeline
+const NOTHING = { lanes: 1, clips: [] };
+
+let editing = null; // the id of the sound on the timeline, while it is open
+let edit = NOTHING; // as it is on the timeline
 let saved = edit;
 let past = [];
 let future = [];
@@ -27,22 +29,14 @@ const clipEls = new Map();
 
 // Only the user hears the editor. It never goes to the virtual mic.
 const speakers = new AudioContext({ sampleRate: RATE });
-
-// ---- Problems ----
-
-let problemTimer;
-function showProblem(message) {
-  el('problem').textContent = message ?? '';
-  el('problem').hidden = !message;
-  clearTimeout(problemTimer);
-  if (message) problemTimer = setTimeout(showProblem, 8000);
-  draw();
-}
+speakers.suspend(); // until it plays
 
 // ---- Editing ----
 
+const edited = () => soundOf(editing);
 const chosen = () => edit.clips.filter(({ id }) => selected.includes(id));
 const fileLength = ({ file }) => buffers.get(file).duration;
+const isChanged = () => JSON.stringify(edit) !== JSON.stringify(saved);
 
 // Every change goes through here, so that it can be undone.
 function change(next) {
@@ -57,7 +51,7 @@ function showEdit(next) {
   edit = next;
   selected = selected.filter((id) => edit.clips.some((clip) => clip.id === id));
   if (playing) play(); // from here, with the change
-  show();
+  showEditor();
 }
 
 function undo() {
@@ -81,11 +75,13 @@ function cutAtPlayhead(all) {
   change({ clips: all || !under.length ? cut(edit.clips, playhead) : under.reduce((clips, { lane }) => cut(clips, playhead, lane), edit.clips) });
 }
 
-async function addFiles(files, at = null, lane = 0) {
+async function addClips(files, at = null, lane = 0) {
+  const id = editing;
   const problems = [];
   for (const file of files) {
     try {
       const added = await importFile(file);
+      if (editing !== id) return; // closed meanwhile
       keep(added.file, added.buffer);
       const clip = wholeFile(added, { lane, start: at ?? duration(edit.clips.filter((other) => other.lane === lane)) });
       if (at !== null) at = end(clip);
@@ -231,7 +227,7 @@ function draw() {
   el('time').textContent = `${clock(now(), 2)} / ${clock(duration(edit.clips), 2)}`;
 }
 
-function show() {
+function showEditor() {
   const { clips, lanes } = edit;
   const width = Math.max(el('scroller').clientWidth, duration(clips) * zoom + el('scroller').clientWidth * 0.5);
   el('content').style.width = `${width}px`;
@@ -302,7 +298,7 @@ function show() {
 function setZoom(to, x = Math.min(Math.max(now() * zoom - el('scroller').scrollLeft, 0), el('scroller').clientWidth)) {
   const time = (el('scroller').scrollLeft + x) / zoom;
   zoom = Math.min(ZOOM.most, Math.max(ZOOM.least, to));
-  show();
+  showEditor();
   el('scroller').scrollLeft = time * zoom - x;
   draw();
 }
@@ -365,7 +361,7 @@ el('scroller').addEventListener('pointerdown', (event) => {
   const id = event.target.closest('.clip')?.dataset.id;
   if (!id) {
     selected = [];
-    return show();
+    return showEditor();
   }
   if (tool === 'razor') return change({ clips: cut(edit.clips, snapped(time, snapPoints()), event.shiftKey ? null : lane) });
 
@@ -373,7 +369,7 @@ el('scroller').addEventListener('pointerdown', (event) => {
   if (event.shiftKey) selected = selected.includes(id) ? selected.filter((other) => other !== id) : [...selected, id];
   else if (!selected.includes(id) || edge) selected = [id];
   drag = { id, edge, time, lane, x: event.clientX, y: event.clientY, before: edit };
-  show();
+  showEditor();
 });
 
 el('scroller').addEventListener('pointermove', (event) => {
@@ -396,7 +392,7 @@ el('scroller').addEventListener('pointermove', (event) => {
     const by = snapMove(ends, time - drag.time, snapPoints(selected), snapping ? REACH / zoom : 0);
     edit = { ...before, clips: move(before.clips, selected, by, lane - drag.lane, before.lanes, event.ctrlKey) };
   }
-  show();
+  showEditor();
 });
 
 el('scroller').addEventListener('lostpointercapture', () => {
@@ -419,30 +415,18 @@ el('scroller').addEventListener('scroll', () => {
   [...el('heads').children].forEach((head, lane) => { head.style.top = `${RULER + lane * LANE - el('scroller').scrollTop}px`; });
   draw();
 });
-new ResizeObserver(() => show()).observe(el('scroller'));
-
-document.addEventListener('dragover', (event) => {
-  event.preventDefault();
-  document.body.classList.add('dropping');
-});
-document.addEventListener('dragleave', (event) => { if (!event.relatedTarget) document.body.classList.remove('dropping'); });
-document.addEventListener('drop', (event) => {
-  event.preventDefault();
-  document.body.classList.remove('dropping');
-  const { time, lane } = pointAt(event);
-  addFiles([...event.dataTransfer.files], snapped(time, snapPoints()), lane);
-});
+new ResizeObserver(() => { if (editing) showEditor(); }).observe(el('scroller'));
 
 // ---- Buttons and keys. The keys are the ones in Premiere Pro ----
 
 const actions = {
-  select: () => { tool = 'select'; show(); },
-  razor: () => { tool = 'razor'; show(); },
-  snap: () => { snapping = !snapping; show(); },
+  select: () => { tool = 'select'; showEditor(); },
+  razor: () => { tool = 'razor'; showEditor(); },
+  snap: () => { snapping = !snapping; showEditor(); },
   undo, redo,
   play: () => (playing ? pause() : play()),
   delete: (event) => erase(event.shiftKey),
-  add: () => el('files').click(),
+  'add-audio': () => el('files').click(),
   'add-lane': () => change({ lanes: Math.min(MOST_LANES, edit.lanes + 1) }),
   save: () => save(false),
   'save-new': () => save(true),
@@ -455,25 +439,21 @@ for (const [id, work] of Object.entries(actions)) {
 }
 el('zoom').addEventListener('input', () => setZoom(ZOOM.least * (ZOOM.most / ZOOM.least) ** el('zoom').valueAsNumber));
 el('zoom').addEventListener('pointerup', () => el('zoom').blur()); // the arrow keys go back to the playhead
-el('files').addEventListener('change', () => {
-  addFiles([...el('files').files]);
-  el('files').value = '';
-});
 
 el('title').addEventListener('change', async () => {
   const name = el('title').value.trim();
   try {
-    if (name) await app.run('save-sound', { ...sound, name });
+    if (name) await app.run('save-sound', { ...edited(), name });
   } catch (error) {
     showProblem(`Not renamed: ${error.message}`);
   }
-  el('title').value = sound.name;
+  if (editing) el('title').value = edited().name;
 });
 
 document.addEventListener('keydown', (event) => {
-  if (drag) return;
+  if (!editing || drag || el('unsaved').open) return;
   if (event.target === el('title')) {
-    if (event.key === 'Escape') el('title').value = sound.name;
+    if (event.key === 'Escape') el('title').value = edited().name;
     if (['Enter', 'Escape'].includes(event.key)) el('title').blur();
     return;
   }
@@ -485,9 +465,9 @@ document.addEventListener('keydown', (event) => {
     ' ': actions.play,
     'Ctrl+k': () => cutAtPlayhead(shiftKey),
     'Ctrl+z': shiftKey ? redo : undo, 'Ctrl+y': redo, 'Ctrl+s': () => save(false),
-    'Ctrl+a': () => { selected = edit.clips.map(({ id }) => id); show(); },
+    'Ctrl+a': () => { selected = edit.clips.map(({ id }) => id); showEditor(); },
     Delete: () => erase(shiftKey), Backspace: () => erase(shiftKey),
-    Escape: () => { selected = []; show(); },
+    Escape: () => { selected = []; showEditor(); },
     Home: () => seek(0), End: () => seek(duration(edit.clips)),
     ArrowLeft: () => seek(now() - (shiftKey ? 0.5 : 0.05)), ArrowRight: () => seek(now() + (shiftKey ? 0.5 : 0.05)),
     ArrowUp: () => seek(Math.max(0, ...snapPoints().filter((time) => time < now() - 0.001))),
@@ -500,46 +480,73 @@ document.addEventListener('keydown', (event) => {
   draw();
 }, true);
 
-// ---- Opening and saving ----
+// ---- Opening, saving and leaving ----
 
-async function save(asNew) {
-  const { clips, lanes } = edit;
-  if (!clips.length) return;
-  try {
-    // The board may have renamed it or turned its knob since this window opened.
-    const { sounds } = await app.run('state');
-    const latest = sounds.find(({ id }) => id === soundId);
-    if (asNew) await app.run('save-sound', { ...latest, id: crypto.randomUUID(), name: `${latest.name.slice(0, 75)} copy`, keys: '', clips, lanes }, sounds.indexOf(latest) + 1);
-    else await app.run('save-sound', { ...latest, clips, lanes });
-    saved = edit;
-    window.close();
-  } catch (error) {
-    showProblem(`Not saved: ${error.message}`);
-  }
-}
-
-window.addEventListener('beforeunload', (event) => { if (JSON.stringify(edit) !== JSON.stringify(saved)) event.preventDefault(); });
-
-function useState(state) {
-  sound = state.sounds.find(({ id }) => id === soundId) ?? sound;
-  document.title = `${sound.name} - InPerson8`;
-  if (document.activeElement !== el('title')) el('title').value = sound.name;
-}
-
-async function open() {
-  const state = await app.run('state');
-  useState(state);
-  app.on('state', useState);
-  const { ears } = pickDevices(await navigator.mediaDevices.enumerateDevices(), state);
-  if (ears) await speakers.setSinkId(ears.deviceId).catch(() => {}); // else it stays on the Windows default
-  edit = saved = { lanes: sound.lanes, clips: sound.clips };
-  try {
-    for (const [file, buffer] of await loadFiles(sound.clips)) keep(file, buffer);
-  } catch {
-    showProblem('A file of this sound is missing or damaged');
-    edit = saved = { ...edit, clips: edit.clips.filter(({ file }) => buffers.has(file)) };
-  }
-  show();
+async function openEditor(id) {
+  const { clips, lanes } = soundOf(id);
+  document.body.classList.add('busy');
+  const files = await loadFiles(clips).catch(() => new Map());
+  document.body.classList.remove('busy');
+  if (view !== 'board') return; // the user went elsewhere meanwhile
+  files.forEach((buffer, file) => keep(file, buffer));
+  editing = id;
+  edit = saved = { lanes, clips: clips.filter(({ file }) => files.has(file)) };
+  [past, future, selected, tool, playhead] = [[], [], [], 'select', 0];
+  go('editor');
+  if (edit.clips.length < clips.length) showProblem('A file of this sound is missing or damaged');
+  showEditor();
   fit();
 }
-open();
+
+function closeEditor() {
+  pause();
+  speakers.suspend();
+  editing = null;
+  edit = saved = NOTHING;
+  buffers.clear();
+  peaks.clear();
+  go('board');
+  if (closing) app.send('close');
+}
+
+let saving = false;
+async function save(asNew) {
+  const { clips, lanes } = edit;
+  if (!clips.length || saving) return;
+  saving = true;
+  try {
+    const { sounds } = await app.run('state'); // a new name may still be on its way here
+    const latest = sounds.find(({ id }) => id === editing);
+    if (asNew) await app.run('save-sound', { ...latest, id: crypto.randomUUID(), name: `${latest.name.slice(0, 75)} copy`, keys: '', clips, lanes }, sounds.indexOf(latest) + 1);
+    else await app.run('save-sound', { ...latest, clips, lanes });
+    closeEditor();
+  } catch (error) {
+    closing = false;
+    showProblem(`Not saved: ${error.message}`);
+  }
+  saving = false;
+}
+
+let closing = false; // the app closes as soon as the user has decided about the edit
+
+function leaveEditor() {
+  if (!isChanged()) return closeEditor();
+  pause();
+  el('unsaved-save').disabled = !edit.clips.length;
+  el('unsaved').returnValue = ''; // which Escape leaves as it is
+  if (!el('unsaved').open) el('unsaved').showModal();
+}
+
+el('unsaved').addEventListener('close', () => {
+  const answer = el('unsaved').returnValue;
+  if (answer === 'save') save(false);
+  else if (answer === 'discard') closeEditor();
+  else closing = false;
+});
+
+window.addEventListener('beforeunload', (event) => {
+  if (!isChanged()) return;
+  event.preventDefault();
+  closing = true;
+  leaveEditor();
+});

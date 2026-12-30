@@ -1,8 +1,8 @@
-const el = (id) => document.getElementById(id);
+// The window and its board. `el`, `clock` and the timeline are in editor.js.
 const BARS = 40;
 
 let state = null;
-let view = 'board'; // or 'settings'
+let view = 'board'; // or 'settings' or 'editor'
 let devices = null;
 const panels = new Map(); // sound id -> { root, knob, clips, buffer, bars, broken }
 const mixer = createMixer({ onChange: showPlaying });
@@ -44,11 +44,8 @@ document.addEventListener('keydown', (event) => {
 
 let problemTimer;
 function showProblem(message) {
-  const place = el('details').open ? 'details-problem' : 'problem'; // not behind the dialog
-  for (const id of ['problem', 'details-problem']) {
-    el(id).textContent = id === place && message ? message : '';
-    el(id).hidden = !el(id).textContent;
-  }
+  el('problem').textContent = message ?? '';
+  el('problem').hidden = !message;
   clearTimeout(problemTimer);
   if (message) problemTimer = setTimeout(showProblem, 8000);
 }
@@ -69,11 +66,17 @@ function showToast(text, action, work) {
   toastTimer = setTimeout(() => { el('toast').hidden = true; }, 8000);
 }
 
+// While the board floats on top it has no keyboard, so that a click on it does not take that away from a game.
+let renaming = null; // the id of the sound whose name is being typed
+const tellKeyboard = () => app.send('keyboard', view !== 'board' || Boolean(renaming || recording));
+
 // ---- Panels ----
+
+const soundOf = (id) => state.sounds.find((sound) => sound.id === id);
 
 function press(id) {
   const panel = panels.get(id);
-  const sound = state.sounds.find((other) => other.id === id);
+  const sound = soundOf(id);
   if (panel?.buffer && sound) mixer.play(id, panel.buffer, sound.volume);
 }
 
@@ -83,14 +86,54 @@ function createPanel(id) {
   const knob = createKnob({
     label: '', value: 0.8, reset: 0.8,
     onInput: (volume) => mixer.setVolume(id, volume),
-    onChange: (volume) => run('save-sound', { ...state.sounds.find((sound) => sound.id === id), volume }),
+    onChange: (volume) => run('save-sound', { ...soundOf(id), volume }),
   });
-  root.append(knob);
+  find('kbd').before(knob);
   find('.play').addEventListener('click', () => press(id));
   find('.stop').addEventListener('click', () => mixer.stop(id));
-  find('.more').addEventListener('click', () => openDetails(id));
-  root.addEventListener('contextmenu', () => openDetails(id));
+  find('.edit').addEventListener('click', () => openEditor(id));
+  find('.delete').addEventListener('click', () => {
+    const sound = soundOf(id);
+    const at = state.sounds.indexOf(sound);
+    run('remove-sound', id);
+    showToast(`Deleted ${sound.name}`, 'Undo', () => run('save-sound', sound, at));
+  });
+  recordOn(find('.keys'), find('kbd'), () => soundOf(id)?.keys, (keys) => setKeys(id, keys));
+
+  const title = find('.title');
+  find('.rename').addEventListener('click', () => {
+    renaming = id;
+    title.readOnly = false;
+    tellKeyboard();
+    title.focus();
+    title.select();
+  });
+  title.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') title.value = soundOf(id).name;
+    if (!['Enter', 'Escape'].includes(event.key)) return;
+    event.preventDefault();
+    title.blur();
+  });
+  title.addEventListener('blur', () => {
+    if (renaming !== id) return;
+    renaming = null;
+    title.readOnly = true;
+    title.scrollTop = 0;
+    tellKeyboard();
+    const name = title.value.replace(/\s+/g, ' ').trim();
+    const sound = soundOf(id);
+    title.value = name || sound?.name;
+    if (name && sound && name !== sound.name) run('save-sound', { ...sound, name });
+  });
   return { root, knob, find, clips: null, buffer: null, bars: null };
+}
+
+async function setKeys(id, keys) {
+  const { keys: before } = soundOf(id);
+  await run('save-sound', { ...soundOf(id), keys });
+  if (keys && soundOf(id)?.keys === keys && !/Control|Alt|Super/.test(keys)) {
+    showToast(`${showKeys(keys, state.printedKeys)} now works only in InPerson8, not in other apps or games`, 'Undo', () => run('save-sound', { ...soundOf(id), keys: before }));
+  }
 }
 
 async function loadSound(panel, { id, clips }) {
@@ -171,13 +214,11 @@ function showPanels() {
     const panel = panels.get(sound.id);
     if (el('panels').children[at] !== panel.root) el('panels').insertBefore(panel.root, el('panels').children[at] ?? null);
     const dead = state.deadKeys.includes(sound.keys);
-    panel.find('.title').textContent = sound.name;
-    panel.find('kbd').textContent = sound.keys && showKeys(sound.keys, state.printedKeys);
+    if (renaming !== sound.id) panel.find('.title').value = sound.name;
+    showKeysOn(panel.find('.keys'), panel.find('kbd'), sound.keys);
     panel.find('kbd').classList.toggle('dead', dead);
-    panel.find('kbd').title = dead ? 'Another app uses this shortcut' : '';
-    panel.find('.more').ariaLabel = `Options for ${sound.name}`;
-    panel.find('.more').title = 'Rename, set a shortcut or edit';
-    panel.find('.stop').ariaLabel = `Stop ${sound.name}`;
+    panel.find('.keys').title = dead ? 'Another app uses this shortcut. Set a different one' : 'Set a shortcut. Press again for none';
+    for (const [part, label] of [['.play', 'Play'], ['.stop', 'Stop'], ['.keys', 'Set a shortcut for'], ['.rename', 'Rename'], ['.edit', 'Edit'], ['.delete', 'Delete']]) panel.find(part).ariaLabel = `${label} ${sound.name}`;
     panel.knob.set(sound.volume, `Volume of ${sound.name}`);
     loadSound(panel, sound);
   });
@@ -185,33 +226,46 @@ function showPanels() {
 
 new ResizeObserver(() => { for (const [id, panel] of panels) drawBars(panel, mixer.progress(id)); }).observe(el('panels'));
 
-// ---- Adding ----
+// ---- Adding, in the last panel ----
 
-// Resolves with the ids of the new sounds.
+// Either the plus, the question where the sound comes from, or a recording that is being made.
+function showAdd(part) {
+  for (const id of ['plus', 'choices', 'take']) el(id).hidden = id !== part;
+}
+
+el('plus').addEventListener('click', () => {
+  showAdd('choices');
+  el('from-file').focus();
+});
+el('from-file').addEventListener('click', () => {
+  showAdd('plus');
+  el('files').click();
+});
+document.addEventListener('pointerdown', (event) => { if (!el('choices').hidden && !el('choices').contains(event.target)) showAdd('plus'); });
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !el('choices').hidden) showAdd('plus'); });
+
 async function addFiles(files) {
   enter();
   const problems = [];
-  const ids = [];
   document.body.classList.add('busy');
   for (const file of files) {
     try {
       const added = await importFile(file);
-      const id = crypto.randomUUID();
-      await app.run('save-sound', { id, name: added.name, keys: '', volume: 0.8, lanes: 1, clips: [wholeFile(added)] });
-      ids.push(id);
+      await app.run('save-sound', { id: crypto.randomUUID(), name: added.name, keys: '', volume: 0.8, lanes: 1, clips: [wholeFile(added)] });
     } catch (error) {
       problems.push(error.message);
     }
   }
   document.body.classList.remove('busy');
+  el('add').scrollIntoView({ block: 'nearest' }); // and with it the newest sound
   if (problems.length) showProblem(problems.join('. '));
-  return ids;
 }
 
-for (const id of ['add', 'add-first']) el(id).addEventListener('click', () => el('files').click());
 el('files').addEventListener('change', () => {
-  addFiles([...el('files').files]);
+  const files = [...el('files').files];
   el('files').value = '';
+  if (editing) addClips(files);
+  else addFiles(files);
 });
 document.addEventListener('dragover', (event) => {
   event.preventDefault();
@@ -221,28 +275,37 @@ document.addEventListener('dragleave', (event) => { if (!event.relatedTarget) do
 document.addEventListener('drop', (event) => {
   event.preventDefault();
   document.body.classList.remove('dropping');
-  addFiles([...event.dataTransfer.files]);
+  const files = [...event.dataTransfer.files];
+  if (!editing) return addFiles(files);
+  const { time, lane } = pointAt(event);
+  addClips(files, snapped(time, snapPoints()), lane);
 });
 
 // ---- Recording ----
 
 let take = null; // what records the microphone; empty while Windows still opens it
 
-const clock = (seconds) => `0:${String(Math.floor(seconds)).padStart(2, '0')}`;
+const timeLine = (seconds) => `${clock(seconds, 0)} / ${clock(LONGEST_TAKE, 0)}`;
 
 function showTake() {
-  el('take').hidden = !take?.done;
-  el('record').ariaPressed = Boolean(take);
+  showAdd(take ? 'take' : 'plus');
+  document.querySelector('#take [role="status"]').textContent = take?.done ? 'Recording' : 'Opening your mic';
+  document.querySelector('#take [role="timer"]').textContent = timeLine(0);
+  el('take').classList.toggle('on', Boolean(take?.done));
+  el('take-stop').disabled = !take?.done;
   tellBusy();
 }
 
 // An update waits for this.
-const tellBusy = () => app.send('busy', Boolean(take || (devices?.listenOn && devices.mic)));
+const tellBusy = () => app.send('busy', Boolean(take || editing || (devices?.listenOn && devices.mic)));
 
 async function startTake() {
+  if (take) return;
+  showAdd('plus');
   if (!devices?.mic) return showProblem(devices?.mics.length ? 'Choose your microphone in the settings first' : 'Windows has no microphone to record');
   showProblem();
-  take = {};
+  let wanted = true;
+  take = { stop: () => { wanted = false; } };
   showTake();
   try {
     take = await openTake(devices.mic.deviceId);
@@ -251,10 +314,11 @@ async function startTake() {
     showTake();
     return showProblem(`Windows did not open your microphone: ${error.message}`);
   }
+  if (!wanted) take.stop(false); // cancelled while Windows opened the microphone
   showTake();
   requestAnimationFrame(function move() {
     if (!take) return;
-    document.querySelector('#take [role="timer"]').textContent = `${clock(take.seconds())} of ${clock(LONGEST_TAKE)}`;
+    document.querySelector('#take [role="timer"]').textContent = timeLine(take.seconds());
     el('level').value = take.level();
     requestAnimationFrame(move);
   });
@@ -264,61 +328,12 @@ async function startTake() {
   if (!recorded) return;
   let number = 1;
   while (state.sounds.some(({ name }) => name === `Recording ${number}`)) number++;
-  const [id] = await addFiles([new File([recorded], `Recording ${number}.webm`)]);
-  if (id) showToast(`Added Recording ${number}`, 'Rename or edit', () => openDetails(id));
+  await addFiles([new File([recorded], `Recording ${number}.webm`)]);
 }
 
-el('record').addEventListener('click', () => (take ? take.stop?.() : startTake()));
+el('from-recording').addEventListener('click', startTake);
 el('take-stop').addEventListener('click', () => take?.stop());
 el('take-cancel').addEventListener('click', () => take?.stop(false));
-
-// ---- One sound's details ----
-
-let opened = null; // the sound whose details are open
-const openedSound = () => state.sounds.find(({ id }) => id === opened);
-
-function openDetails(id) {
-  showProblem();
-  opened = id;
-  el('sound-name').value = openedSound().name;
-  showDetails();
-  app.send('keyboard', true);
-  el('details').showModal();
-  el('sound-name').select();
-}
-
-function showDetails() {
-  const sound = openedSound();
-  if (!sound) return el('details').close();
-  const { keys } = sound;
-  showKeysOn(el('sound-keys'), keys);
-  el('clear-keys').hidden = !keys;
-  const shown = keys && showKeys(keys, state.printedKeys);
-  el('keys-note').textContent = state.deadKeys.includes(keys) ? `Another app uses ${shown}. Choose other keys.`
-    : keys && !/Control|Alt|Super/.test(keys) ? `While InPerson8 is open, ${shown} won't work in other apps or games.` : '';
-}
-
-el('sound-name').addEventListener('change', () => {
-  const name = el('sound-name').value.trim();
-  if (name) run('save-sound', { ...openedSound(), name });
-  else el('sound-name').value = openedSound().name;
-});
-el('clear-keys').addEventListener('click', () => run('save-sound', { ...openedSound(), keys: '' }));
-el('edit').addEventListener('click', () => {
-  app.send('edit', opened);
-  el('details').close();
-});
-el('delete').addEventListener('click', () => {
-  const sound = openedSound();
-  const at = state.sounds.indexOf(sound);
-  run('remove-sound', opened);
-  showToast(`Deleted ${sound.name}`, 'Undo', () => run('save-sound', sound, at));
-  el('details').close();
-});
-el('details').addEventListener('close', () => {
-  opened = null;
-  app.send('keyboard', view === 'settings');
-});
 
 // ---- Recording shortcuts ----
 
@@ -326,19 +341,26 @@ const HELD = [16, 17, 18, 91, 92]; // Shift, Ctrl, Alt and the Windows keys
 let recording = null; // the button that waits for keys
 let layout; // what this keyboard prints on its keys
 
-function showKeysOn(button, keys) {
-  button.textContent = button === recording ? 'Press the keys' : keys ? showKeys(keys, state.printedKeys) : 'None';
+// `shown` shows the keys. It can be the button itself.
+function showKeysOn(button, shown, keys) {
+  button.ariaPressed = button === recording;
+  shown.textContent = button === recording ? 'Press the keys' : keys ? showKeys(keys, state.printedKeys) : shown === button ? 'None' : '';
 }
 
-function recordOn(button, current, save) {
+function recordOn(button, shown, current, save) {
   const record = async (on) => {
     if ((recording === button) === on) return;
     recording = on ? button : null;
-    showKeysOn(button, current());
+    tellKeyboard();
+    showKeysOn(button, shown, current());
     if (on) layout ??= await navigator.keyboard.getLayoutMap();
     await run('recording-keys', on);
   };
-  button.addEventListener('click', () => record(true));
+  button.addEventListener('click', async () => {
+    if (recording !== button) return record(true);
+    await record(false);
+    if (current()) save('');
+  });
   button.addEventListener('blur', () => record(false));
   button.addEventListener('keydown', async (event) => {
     if (recording !== button) return;
@@ -347,7 +369,7 @@ function recordOn(button, current, save) {
     if (event.key === 'Escape') return record(false);
     const keys = shortcutFrom(event);
     if (!keys) {
-      if (!HELD.includes(event.keyCode)) button.textContent = "Can't use that key";
+      if (!HELD.includes(event.keyCode)) shown.textContent = "Can't use that key";
       return;
     }
     await record(false);
@@ -356,8 +378,7 @@ function recordOn(button, current, save) {
     save(keys);
   });
 }
-recordOn(el('sound-keys'), () => openedSound()?.keys, (keys) => run('save-sound', { ...openedSound(), keys }));
-recordOn(el('stop-keys'), () => state.stopKeys, (stopKeys) => run('set', { stopKeys }));
+recordOn(el('stop-keys'), el('stop-keys'), () => state.stopKeys, (stopKeys) => run('set', { stopKeys }));
 
 // ---- Devices ----
 
@@ -408,6 +429,7 @@ async function showDevices() {
   el('mic-state').classList.toggle('bad', distorted);
   tellBusy();
   // The microphone stays closed until something can listen to the virtual one.
+  speakers.setSinkId(ears?.deviceId ?? '').catch(() => {}); // else the timeline stays on the last ones
   await mixer.setDevices({ ears, mic, cable: listenOn && cable }).catch((error) => showProblem(`Windows did not open a sound device: ${error.message}`));
 }
 
@@ -459,23 +481,24 @@ function show(next) {
   const before = state;
   state = next;
   if (!before) greet();
-  document.body.dataset.view = view === 'settings' ? 'settings' : state.sounds.length ? 'board' : 'empty';
+  document.body.dataset.view = view;
   el('pin').ariaPressed = state.pinned;
-  el('master').value = state.master;
-  document.querySelector('.master output').textContent = `${Math.round(state.master * 100)}%`;
+  masterKnob.set(state.master);
   mixer.setMaster(state.master);
   showPanels();
   showUpdate();
-  showKeysOn(el('stop-keys'), state.stopKeys);
+  showKeysOn(el('stop-keys'), el('stop-keys'), state.stopKeys);
   if (document.activeElement !== el('name')) el('name').value = state.name;
-  if (el('details').open) showDetails();
+  if (editing && document.activeElement !== el('title')) el('title').value = edited().name;
   if (!before || ['mic', 'cable', 'ears'].some((name) => JSON.stringify(before[name]) !== JSON.stringify(state[name]))) showDevices();
 }
 
 function go(to) {
   view = to;
+  if (take) take.stop(); // it could not be seen any more
   showProblem();
-  app.send('keyboard', view === 'settings');
+  tellKeyboard();
+  tellBusy();
   show(state);
   showDevices(); // Windows does not tell when a device gets another format
 }
@@ -484,16 +507,13 @@ el('name').addEventListener('change', () => run('set', { name: el('name').value.
 el('name').addEventListener('keydown', (event) => { if (event.key === 'Enter') el('name').blur(); });
 el('to-settings').addEventListener('click', () => go('settings'));
 el('mic-state').addEventListener('click', () => go('settings'));
-el('back').addEventListener('click', () => go('board'));
+el('back').addEventListener('click', () => (editing ? leaveEditor() : go('board')));
 el('pin').addEventListener('click', () => run('set', { pinned: !state.pinned }));
 el('minimize').addEventListener('click', () => app.send('minimize'));
 el('close').addEventListener('click', () => app.send('close'));
 el('stop-all').addEventListener('click', () => mixer.stopAll());
-el('master').addEventListener('input', () => {
-  mixer.setMaster(el('master').valueAsNumber);
-  document.querySelector('.master output').textContent = `${Math.round(el('master').valueAsNumber * 100)}%`;
-});
-el('master').addEventListener('change', () => run('set', { master: el('master').valueAsNumber }));
+const masterKnob = createKnob({ label: 'Master volume', value: 0.8, reset: 0.8, onInput: (master) => mixer.setMaster(master), onChange: (master) => run('set', { master }) });
+document.querySelector('.master').append(masterKnob);
 
 app.on('press', press);
 app.on('stop', () => mixer.stopAll());

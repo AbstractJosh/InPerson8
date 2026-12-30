@@ -1,7 +1,7 @@
 // A volume knob. Drag it up or down, scroll on it, or use the arrow keys. Double-click puts it back.
 const TURN = 270; // degrees between its two ends
 
-function createKnob({ label, value, reset, text = (now) => `${Math.round(now * 100)}`, onInput, onChange }) {
+function createKnob({ label, value, reset, text = (now) => `${Math.round(now * 100)}%`, onInput, onChange }) {
   const knob = document.createElement('div');
   knob.className = 'knob';
   knob.tabIndex = 0;
@@ -11,15 +11,12 @@ function createKnob({ label, value, reset, text = (now) => `${Math.round(now * 1
   knob.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true">
     <circle class="track" cx="20" cy="20" r="17.5" pathLength="360" stroke-dasharray="${TURN} 360" transform="rotate(135 20 20)"/>
     <circle class="value" cx="20" cy="20" r="17.5" pathLength="360" transform="rotate(135 20 20)"/>
-    <circle class="cap" cx="20" cy="20" r="13"/><path class="notch" d="M20 9.5v5"/></svg><output></output>`;
-  const [arc, notch, output] = ['.value', '.notch', 'output'].map((part) => knob.querySelector(part));
+    <circle class="cap" cx="20" cy="20" r="13"/><path class="notch" d="M20 9.5v5"/></svg>`;
 
   function show() {
-    arc.setAttribute('stroke-dasharray', `${value * TURN} 360`);
-    notch.setAttribute('transform', `rotate(${(value - 0.5) * TURN} 20 20)`);
-    output.textContent = text(value);
+    knob.style.setProperty('--turn', `${value * TURN}`); // the style sheet turns it
     knob.setAttribute('aria-valuenow', Math.round(value * 100));
-    knob.setAttribute('aria-valuetext', text(value));
+    knob.setAttribute('aria-valuetext', text(value)); // for screen readers; the knob itself shows no numbers
   }
   function turn(to) {
     value = Math.min(1, Math.max(0, to));

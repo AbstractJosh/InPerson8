@@ -21,19 +21,12 @@
   <header>
     <button id="back" class="icon" type="button" aria-label="Back" title="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
     <img src="mark.svg" alt="" width="35" height="28"><span class="name">InPerson8</span>
-    <button id="add" type="button">Add sounds</button>
-    <button id="record" class="icon" type="button" aria-label="Record your microphone" title="Record your microphone, up to 30 seconds"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle class="dot" cx="12" cy="12" r="4"/></svg></button>
+    <input id="title" type="text" maxlength="80" aria-label="Name" title="Rename" autocomplete="off" spellcheck="false">
     <button id="to-settings" class="icon" type="button" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 5h-7M10 5H3M21 12h-9M8 12H3M21 19h-5M12 19H3M14 3v4M8 10v4M16 17v4"/></svg></button>
     <button id="pin" class="icon" type="button" aria-label="Keep on top" title="Keep on top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16v5M8 4h8M9 4v6l-3 4v2h12v-2l-3-4V4"/></svg></button>
     <button id="minimize" class="icon" type="button" aria-label="Minimize" title="Minimize"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
     <button id="close" class="icon" type="button" aria-label="Close InPerson8" title="Close InPerson8"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
   </header>
-  <div id="take" class="strip" hidden>
-    <p role="status">Recording</p><span role="timer"></span>
-    <meter id="level" min="0" max="1" aria-label="Microphone level"></meter>
-    <button id="take-stop" class="link" type="button">Stop</button>
-    <button id="take-cancel" class="link" type="button">Cancel</button>
-  </div>
   <div id="update" class="strip" role="status" hidden>
     <p></p>
     <button id="update-now" class="link" type="button">Update</button>
@@ -42,12 +35,51 @@
   </div>
   <p id="problem" class="problem" role="alert" hidden></p>
 
-  <main id="no-sounds">
-    <button id="add-first" class="primary large" type="button">Add sounds</button>
-    <p class="note">Or drop audio files here</p>
+  <main id="panels">
+    <!-- The last panel. It asks where the next sound comes from, and shows a recording while it is made. -->
+    <div id="add">
+      <button id="plus" type="button" aria-label="Add a sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="note">Or drop audio files here</span></button>
+      <div id="choices" hidden>
+        <button id="from-file" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>From file</button>
+        <button id="from-recording" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle class="dot" cx="12" cy="12" r="4"/></svg>From recording</button>
+      </div>
+      <div id="take" hidden>
+        <p role="status"></p><span role="timer"></span>
+        <meter id="level" min="0" max="1" aria-label="Microphone level"></meter>
+        <button id="take-stop" type="button">Stop</button>
+        <button id="take-cancel" class="link" type="button">Cancel</button>
+      </div>
+    </div>
   </main>
 
-  <main id="panels"></main>
+  <main id="editor">
+    <div class="tools" role="toolbar" aria-label="Editing">
+      <button id="select" class="icon" type="button" aria-label="Select" title="Select and move (V)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3l12 10h-6.5l-3 6.5z"/></svg></button>
+      <button id="razor" class="icon" type="button" aria-label="Razor" title="Cut where you click (C). Hold Shift to cut every lane"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l9-5 7 12-9 5zM9 10.5l4 7M12 2v0"/></svg></button>
+      <button id="snap" class="icon" type="button" aria-label="Snap" title="Snap to cuts and the playhead (S)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4zM5 8h4M15 8h4"/></svg></button>
+      <span class="gap"></span>
+      <button id="undo" class="icon" type="button" aria-label="Undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>
+      <button id="redo" class="icon" type="button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5l4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg></button>
+      <button id="delete" class="icon" type="button" aria-label="Delete" title="Delete (Del). Hold Shift to close the gap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></svg></button>
+      <span class="gap"></span>
+      <button id="add-audio" type="button">Add audio</button>
+      <button id="add-lane" type="button">Add lane</button>
+      <div id="clip-volume" class="clip-volume off"><span>Clip volume</span></div>
+    </div>
+    <div class="timeline" data-lanes="1">
+      <div id="heads" class="lane-heads"></div>
+      <div id="scroller" class="scroller">
+        <div id="content" class="content"><canvas id="drawing" aria-hidden="true"></canvas><p id="empty" hidden>Drop audio here, or press Add audio</p></div>
+      </div>
+    </div>
+    <footer>
+      <button id="play" class="icon" type="button" aria-label="Play" title="Play (Space). Only you hear it"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+      <span id="time"></span>
+      <label class="zoom" title="Zoom (Ctrl+scroll, - and =)"><span class="hidden">Zoom</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20"/></svg><input id="zoom" type="range" min="0" max="1" step="0.001"></label>
+      <button id="save-new" type="button">Save as new sound</button>
+      <button id="save" class="primary" type="button">Save</button>
+    </footer>
+  </main>
 
   <main id="settings">
     <section aria-labelledby="mic-title">
@@ -77,31 +109,33 @@
 
   <footer>
     <button id="mic-state" class="link" type="button"></button>
-    <label class="master"><span class="hidden">Master volume</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM16 9a4.5 4.5 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg><input id="master" type="range" min="0" max="1" step="0.01"><output for="master"></output></label>
+    <div class="master"><span>Master volume</span></div>
     <button id="stop-all" type="button">Stop all</button>
   </footer>
 
   <div id="toast" role="status" hidden><span></span><button class="link" type="button"></button></div>
 
-  <dialog id="details" aria-labelledby="details-title">
+  <dialog id="unsaved" aria-labelledby="unsaved-title">
     <form method="dialog">
-      <h2 id="details-title">Sound</h2>
-      <div class="row"><label for="sound-name">Name</label><input id="sound-name" type="text" maxlength="80" autocomplete="off" spellcheck="false"></div>
-      <div class="row"><span id="keys-label">Shortcut</span><span class="keys"><button id="clear-keys" class="link" type="button">Clear</button><button id="sound-keys" aria-labelledby="keys-label sound-keys" type="button"></button></span></div>
-      <p id="keys-note" class="note"></p>
-      <p id="details-problem" class="problem" role="alert" hidden></p>
-      <div class="actions"><button id="delete" type="button">Delete</button><button id="edit" type="button">Edit audio</button><button class="primary" type="submit">Done</button></div>
+      <h2 id="unsaved-title">Save your changes?</h2>
+      <div class="actions"><button value="discard">Don't save</button><button value="keep">Keep editing</button><button id="unsaved-save" class="primary" value="save" autofocus>Save</button></div>
     </form>
   </dialog>
 
   <input id="files" type="file" accept="audio/*,video/mp4,video/webm,.flac,.opus,.m4a,.mkv,.mov" multiple hidden>
   <template id="panel">
     <article class="panel">
-      <button class="play" type="button"><span class="title"></span></button>
+      <button class="play" type="button"></button>
+      <textarea class="title" rows="1" maxlength="80" aria-label="Name" autocomplete="off" spellcheck="false" readonly tabindex="-1"></textarea>
       <canvas aria-hidden="true"></canvas>
       <kbd></kbd>
-      <button class="icon more" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button>
-      <button class="icon stop" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10H7z"/></svg></button>
+      <div class="icons">
+        <button class="icon keys" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="set" d="M3 6h18v12H3zM7 10h.01M12 10h.01M17 10h.01M8 14h8"/><path class="unset" d="M17 7L7 17M7 7l10 10"/></svg></button>
+        <button class="icon rename" type="button" title="Rename"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19zM14.5 6.5l3 3"/></svg></button>
+        <button class="icon edit" type="button" title="Edit the audio"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></svg></button>
+        <button class="icon delete" type="button" title="Delete"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></svg></button>
+      </div>
+      <button class="icon stop" type="button" title="Stop" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10H7z"/></svg></button>
     </article>
   </template>
   <script src="names.js"></script>
@@ -112,6 +146,7 @@
   <script src="knob.js"></script>
   <script src="mixer.js"></script>
   <script src="recorder.js"></script>
+  <script src="editor.js"></script>
   <script src="board.js"></script>
 </body>
 </html>

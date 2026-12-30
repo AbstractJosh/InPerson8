@@ -27,13 +27,13 @@ and while you record.
 
 ## The board
 
-- **Add sounds** with the button or by dropping files on the window: MP3, WAV, OGG, Opus, FLAC, M4A, and the sound of MP4 and WebM
-  videos, up to 15 minutes each. InPerson8 keeps its own copy.
-- **Record** with the round button at the top: up to 30 seconds from your microphone. The recording becomes a sound like any other.
-- **Volume:** drag a knob up or down, scroll on it, or double-click to put it back. The bar at the bottom is the master volume. It
+- **Add a sound** with the **+** panel. **From file** takes MP3, WAV, OGG, Opus, FLAC, M4A, and the sound of MP4 and WebM videos, up to
+  15 minutes each. InPerson8 keeps its own copy. You can also drop files on the window.
+- **From recording** records up to 30 seconds from your microphone. The recording becomes a sound like any other.
+- **Volume:** drag a knob up or down, scroll on it, or double-click to put it back. The knob at the bottom is the master volume. It
   does not change your voice.
-- **Rename, shortcuts, editing:** press the dots on a panel, or right-click it. Shortcuts work in every app. A key on its own, such as
-  F6, stops working elsewhere while InPerson8 is open.
+- **The icons on a panel** set its shortcut, rename it, open it in the timeline and delete it. Press the shortcut icon twice for no
+  shortcut. Shortcuts work in every app. A key on its own, such as F6, stops working elsewhere while InPerson8 is open.
 - **The pin** keeps the board on top. While it is on, clicking the board does not take the keyboard away from your game.
   A game in exclusive full screen still covers it, so use borderless or windowed mode.
 
@@ -58,13 +58,14 @@ hear the editor.
 | -, =, \ | Zoom out, zoom in, show everything. Ctrl+scroll zooms too |
 
 Drag a clip to move it and its ends to trim it. Dropping it on another clip covers that part. Hold Ctrl to push the other clip back
-instead. The knob at the top right sets the volume of the selected clips. Click the name at the top left to rename the sound.
+instead. The knob at the top right sets the volume of the selected clips. Click the name at the top left to rename the sound. The arrow
+next to it goes back to the board, and asks first if something is not saved.
 
 ## Updates
 
 When InPerson8 starts, it looks on GitHub for a newer version and asks before installing it. **Not now** asks again next time.
 **Don't ask again** stops looking until you tick **Look for updates when InPerson8 starts** in the settings. An update never restarts
-InPerson8 while it passes on your voice, while you record or while an editor is open. It waits until you close the app. Version 0.1.0
+InPerson8 while it passes on your voice, while you record or while the timeline is open. It waits until you close the app. Version 0.1.0
 cannot do this, so install the next one by hand.
 
 That is all InPerson8 uses the internet for. Your sounds and recordings stay on your PC.
