@@ -69,4 +69,5 @@ The last one makes an installer in `dist/`. It is not signed, so Windows may war
 ## Credits
 
 [Electron](https://www.electronjs.org/), and the [Instrument Sans](https://github.com/Instrument/instrument-sans) font under the SIL
-Open Font License. The logo was generated with ChatGPT and traced to SVG. InPerson8 is under the [MIT license](LICENSE).
+Open Font License. The names on the welcome screen come from the
+[popular names by country dataset](https://github.com/sigpwned/popular-names-by-country-dataset), which collects them from Wikipedia. The logo was generated with ChatGPT and redrawn as SVG. InPerson8 is under the [MIT license](LICENSE).

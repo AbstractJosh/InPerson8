@@ -1,14 +1,18 @@
-// The 100 most common names for men and for women in the US over the last 100 years.
+// 100 popular names for men and 100 for women from all over the world. Each country's most popular names, from Wikipedia by way of
+// github.com/sigpwned/popular-names-by-country-dataset (CC0), ranked by how many people live there.
 const NAMES = `
-James Michael Robert John David William Richard Joseph Thomas Christopher Charles Daniel Matthew Anthony Mark Donald Steven Andrew Paul Joshua
-Kenneth Kevin Brian Timothy Ronald George Jason Edward Jeffrey Ryan Jacob Nicholas Gary Eric Jonathan Stephen Larry Justin Scott Brandon
-Benjamin Samuel Gregory Alexander Patrick Frank Raymond Jack Dennis Jerry Tyler Aaron Jose Adam Nathan Henry Zachary Douglas Peter Kyle
-Noah Ethan Jeremy Christian Walter Keith Austin Roger Terry Sean Gerald Carl Dylan Harold Jordan Jesse Bryan Lawrence Arthur Gabriel
-Bruce Logan Billy Joe Alan Juan Elijah Willie Albert Wayne Randy Mason Vincent Liam Roy Bobby Caleb Bradley Russell Lucas
+Muhammad, Muchen, Shivansh, Haoyu, Dhruv, Mingze, James, Kabir, Yichen, Noah, Vedant, Yuze, Ali, Kiaan, Haoran, José, Aarav, Yize,
+Mateo, Artem, Arjun, Yuxuan, Krishna, Ahmed, John, Santiago, Viraj, Muyang, Hussain, Liam, Omar, Aoi, Jacob, Robert, João, Léo,
+William, Gabriel, Amir-Ali, Oliver, Youssef, David, Matías, Abdul, Mehmet, Michael, Aleksandr, Lucas, Abdullah, Sebastián, Antônio,
+Mikhail, Somchai, Mustafa, Francisco, Arthur, Lethabo, Bilal, Sō, Leonardo, Nathaniel, Seo-jun, Richard, Markel, Carlos, Thiago,
+Henry, Thomas, Charles, Hasan, Usman, Ao, Emiliano, Martín, Joseph, Theodore, Antoni, Ibrahim, Matvey, Somsak, George, Theo, Adam,
+Zahid, Paulo, Syed, Benjamin, Juan, Lubanzi, Elias, Nagi, Shahid, Daniel, Pedro, Mahmoud, Alessandro, Timofey, Ezekiel, Diego,
+Ivan,
 
-Mary Patricia Jennifer Linda Elizabeth Barbara Susan Jessica Karen Sarah Lisa Nancy Sandra Betty Ashley Emily Kimberly Margaret Donna Michelle
-Carol Amanda Melissa Deborah Stephanie Rebecca Sharon Laura Cynthia Dorothy Amy Kathleen Angela Shirley Emma Brenda Pamela Nicole Anna Samantha
-Katherine Christine Debra Rachel Carolyn Janet Maria Olivia Heather Helen Catherine Diane Julie Victoria Joyce Lauren Kelly Christina Ruth Joan
-Virginia Judith Evelyn Hannah Andrea Megan Cheryl Jacqueline Madison Teresa Abigail Sophia Martha Sara Gloria Janice Kathryn Ann Isabella Judy
-Charlotte Julia Grace Amber Alice Jean Denise Frances Danielle Marilyn Natalie Beverly Diana Brittany Theresa Kayla Alexis Doris Lori Tiffany
-`.trim().split(/\s+/);
+Aditi, Ruoxi, Inaya, Yinuo, Fatima, Sofía, Aarya, Yihan, Kiara, Maria, Zihan, Mary, Aadhya, Yimo, Vamika, Yutong, Emma, Pari,
+Xinyi, Patricia, Olivia, Mia, Jiya, Yuxi, Mehar, Yeva, Amayra, Himari, Fozia, Maryam, Althea, Shaimaa, Linda, Ana, Anna, Amelia,
+Isabella, Emilia, Victoria, Barbara, Bismah, Ayşe, Valentina, Sara, Elizabeth, Francisca, Charlotte, Jade, Camila, Ava, Zainab,
+Melokuhle, Hinata, Sobia, Angel, Jennifer, Zahra, Antonella, Alice, Antônia, Ji-an, Farrah, Ane, Imene, Maha, Regina, Adriana,
+Susan, Samantha, Hina, Isla, Anastasiya, Aya, Inès, Margaret, Nur, Farzana, Juliana, Dorothy, Nora, Alisa, María José, Mila,
+Omphile, Reem, Rin, Lina, Helma, Aurora, Marcia, Shristi, Emine, Sakeena, Louise, Ella, Hanna, Fernanda, Chloe, Ximena, Luciana
+`.trim().split(/,\s+/);
