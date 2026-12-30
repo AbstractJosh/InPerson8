@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-const ACTIONS = ['state', 'set', 'save-sound', 'remove-sound', 'store', 'read', 'recording-keys'];
-const SIGNALS = ['edit', 'keyboard', 'minimize', 'close', 'open'];
+const ACTIONS = ['state', 'set', 'save-sound', 'remove-sound', 'store', 'read', 'recording-keys', 'update'];
+const SIGNALS = ['edit', 'keyboard', 'busy', 'minimize', 'close', 'open'];
 
 contextBridge.exposeInMainWorld('app', {
   // Resolves with the answer, or fails with a message for the user.

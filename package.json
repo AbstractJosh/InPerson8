@@ -1,6 +1,6 @@
 {
   "name": "inperson8",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A soundboard that stays on top and plays through your mic",
   "main": "src/main.js",
   "scripts": {
@@ -19,14 +19,39 @@
     "appId": "com.abstractjosh.inperson8",
     "productName": "InPerson8",
     "icon": "assets/icon.png",
-    "files": ["src/**", "ui/**", "assets/icon.png"],
-    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }] },
-    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "InPerson8-Setup-${version}.${ext}" },
+    "files": [
+      "src/**",
+      "ui/**",
+      "assets/icon.png"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "InPerson8-Setup-${version}.${ext}"
+    },
     "electronFuses": {
       "runAsNode": false,
       "enableNodeOptionsEnvironmentVariable": false,
       "enableNodeCliInspectArguments": false,
       "onlyLoadAppFromAsar": true
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "AbstractJosh",
+      "repo": "InPerson8"
     }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

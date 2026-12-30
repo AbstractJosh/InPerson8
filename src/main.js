@@ -1,6 +1,8 @@
 const path = require('node:path');
 const { app, BrowserWindow, dialog, globalShortcut, ipcMain, nativeTheme, screen, session, shell } = require('electron');
+const { autoUpdater } = require('electron-updater');
 const { createLibrary } = require('./library');
+const { createUpdates } = require('./updates');
 
 const UI = path.join(__dirname, '..', 'ui');
 // The only things outside the app that its windows may open.
@@ -13,6 +15,7 @@ let board = null;
 const editors = new Map(); // sound id -> its editor window
 let deadKeys = []; // shortcuts that another app has taken
 let typing = false; // the board shows something that needs the keyboard
+let busy = false; // the board records, or passes on the user's voice
 let leaving = false; // the board closes once the editors have
 
 function createWindow(options) {
@@ -27,8 +30,11 @@ function createWindow(options) {
   });
 }
 
-const state = () => ({ ...library.get(), deadKeys });
-const broadcast = () => BrowserWindow.getAllWindows().forEach((win) => win.webContents.send('event:state', state()));
+const tell = (name, value) => BrowserWindow.getAllWindows().forEach((win) => win.webContents.send(`event:${name}`, value));
+// An update restarts the app, so it must not cut off the user's voice or lose an edit.
+const updates = createUpdates({ updater: autoUpdater, busy: () => busy || editors.size > 0, onChange: () => tell('update', updates.state()) });
+const state = () => ({ ...library.get(), deadKeys, update: updates.state() });
+const broadcast = () => tell('state', state());
 
 // ---- The board ----
 
@@ -141,9 +147,11 @@ handle('store', (bytes, type) => library.store(bytes, type));
 handle('read', (file) => library.read(file));
 // While the user presses new keys, the old ones must reach the window instead of playing something.
 handle('recording-keys', (on) => (on ? globalShortcut.unregisterAll() : registerShortcuts()));
+handle('update', () => { updates.install(); });
 handleChange('set', (patch) => {
   library.set(patch);
   if ('pinned' in patch) pin();
+  if (patch.askUpdates) updates.check();
 });
 handleChange('save-sound', (sound, at) => library.saveSound(sound, at));
 handleChange('remove-sound', (id) => {
@@ -156,6 +164,7 @@ ipcMain.on('keyboard', (event, wanted) => {
   typing = Boolean(wanted);
   pin();
 });
+ipcMain.on('busy', (event, on) => { busy = Boolean(on); });
 ipcMain.on('minimize', () => board.minimize());
 ipcMain.on('close', () => board.close());
 ipcMain.on('open', (event, name) => { if (Object.hasOwn(PAGES, name)) shell.openExternal(PAGES[name]); });
@@ -173,6 +182,7 @@ app.whenReady().then(() => {
   library = createLibrary({ dir: app.getPath('userData') });
   registerShortcuts();
   openBoard();
+  if (library.get().askUpdates) updates.check();
 });
 
 app.on('second-instance', () => {

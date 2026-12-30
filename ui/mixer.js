@@ -2,6 +2,11 @@
 // The user's voice goes to the virtual mic only.
 const loudness = (volume) => volume ** 2; // ears hear steps in volume this way
 
+// The voice as it is: what Windows and Chromium do to clean it up would remove sounds, too.
+const openMic = (deviceId) => navigator.mediaDevices.getUserMedia({
+  audio: { deviceId: { exact: deviceId }, channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+});
+
 function createMixer({ onChange }) {
   const createOutput = () => {
     const context = new AudioContext({ latencyHint: 'interactive', sampleRate: 48000 });
@@ -27,9 +32,7 @@ function createMixer({ onChange }) {
     voice?.stream.getTracks().forEach((track) => track.stop());
     voice = null;
     if (!deviceId) return;
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { deviceId: { exact: deviceId }, channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-    });
+    const stream = await openMic(deviceId);
     mic.context.createMediaStreamSource(stream).connect(mic.context.destination);
     voice = { deviceId, stream };
   }

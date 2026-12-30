@@ -43,10 +43,11 @@ svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; s
 kbd { font: 12px/16px var(--mono); color: var(--secondary); }
 input[type="text"], select { height: 36px; min-width: 0; padding: 0 8px; font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
 input[type="range"] { min-width: 0; margin: 0; accent-color: var(--accent); }
+input[type="checkbox"] { width: 16px; height: 16px; flex: none; margin: 0; accent-color: var(--accent); }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; }
 
-header { display: flex; align-items: center; gap: 4px; height: 48px; flex: none; padding: 0 12px 0 16px; app-region: drag; }
-header button { app-region: no-drag; }
+header { position: relative; z-index: 2; display: flex; align-items: center; gap: 4px; height: 48px; flex: none; padding: 0 12px 0 16px; app-region: drag; }
+header :is(button, input) { app-region: no-drag; }
 header .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: 4px; font-size: 15px; font-weight: 600; }
 header button:not(.icon) { height: 28px; margin-right: 4px; padding: 0 12px; border-radius: 6px; font-size: 13px; }
 
@@ -66,17 +67,42 @@ header button:not(.icon) { height: 28px; margin-right: 4px; padding: 0 12px; bor
 .board { border: 1px solid rgb(244 242 238 / 16%); }
 .board main { display: none; flex: 1; min-height: 0; }
 .board > .problem { padding: 0 16px 8px; }
-.board:not([data-view="settings"]) #back, .board[data-view="settings"] :is(#to-settings, #add), .board:is([data-view="welcome"], [data-view="loading"]) #add, .board:not([data-view="board"]) footer { display: none; }
-.board.dropping main { outline: 2px dashed var(--accent); outline-offset: -8px; }
+.board:not([data-view="settings"]) #back, .board[data-view="settings"] :is(#to-settings, #add, #record), .board:is([data-view="empty"], [data-view="loading"]) #add, .board:not([data-view="board"]) footer { display: none; }
+.strip { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; flex: none; margin: 0 16px 8px; padding: 8px 12px; border-radius: 8px; background: var(--card); font-size: 13px; font-variant-numeric: tabular-nums; }
+.strip p { flex: 1 0 auto; }
+#take p { flex: none; }
+#take p::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--bad); }
+#take [role="timer"] { min-width: 80px; color: var(--secondary); }
+#record .dot { fill: currentColor; stroke: none; }
+#record[aria-pressed="true"] { color: var(--bad); }
+meter { flex: 1; min-width: 40px; height: 4px; appearance: none; border-radius: 2px; background: #333336; }
+meter::-webkit-meter-inner-element, meter::-webkit-meter-bar { height: 4px; border: 0; border-radius: 2px; background: none; }
+meter::-webkit-meter-optimum-value { border-radius: 2px; background: var(--accent); }
+.board.dropping :is(main, #welcome) { outline: 2px dashed var(--accent); outline-offset: -8px; }
 .board.busy { cursor: progress; }
 .board.busy #add { color: var(--muted); }
 
-[data-view="welcome"] #welcome { display: flex; }
-#welcome { flex-direction: column; align-items: center; justify-content: center; padding: 0 24px 48px; text-align: center; overflow: hidden; }
-#welcome img { min-height: 0; flex: 0 1 auto; }
-#welcome h1 { margin: 24px 0; font-size: 36px; line-height: 40px; font-weight: 600; font-stretch: 90%; letter-spacing: -0.02em; }
-#welcome button, #welcome .note { flex: none; }
-#welcome .note { margin-top: 12px; }
+[data-view="empty"] #no-sounds { display: flex; }
+#no-sounds { flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 0 24px 48px; }
+
+/* The welcome lies over the main menu, which is already in place. Only the window's own buttons are above it. */
+#welcome { position: fixed; inset: 1px; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 24px 24px; overflow: hidden; background: var(--page); text-align: center; transition: background-color 500ms var(--ease); }
+#welcome h1 { max-width: 100%; margin: min(24px, 3vh) 0 min(16px, 2vh); overflow-wrap: anywhere; font-size: clamp(20px, min(7vw, 9vh), 64px); line-height: 1.1; font-weight: 600; font-stretch: 90%; letter-spacing: -0.02em; text-wrap: balance; }
+#welcome :is(h1, button) { flex: none; transition: opacity 200ms var(--ease); }
+#welcome button { height: auto; padding: 0; border: 0; background: none; transform: none; }
+#logo { width: min(40vw, 40vh); height: auto; min-height: 0; flex: 0 1 auto; stroke: none; overflow: visible; will-change: transform; }
+#logo g { transform-origin: 262.5px 226.6px; }
+/* 120 beats a minute */
+#logo :is(.circle, .eight, .left, .right) { animation: beat 500ms cubic-bezier(0.2, 0.6, 0.3, 1) infinite; }
+#logo .eight { --by: scale(1.02); }
+#logo .left { --by: translateX(-7px); animation-delay: 60ms; }
+#logo .right { --by: translateX(7px); animation-delay: 60ms; }
+@keyframes beat { 18% { transform: var(--by, scale(1.035)); } }
+.welcoming header > :not(#minimize, #close), .welcoming > :is(main, footer, .strip, .problem), .entering header img { visibility: hidden; }
+.entering #welcome { background: transparent; pointer-events: none; }
+.entering #welcome :is(h1, button) { opacity: 0; }
+.entering header > :not(#minimize, #close) { animation: appear 700ms var(--ease); }
+@keyframes appear { from { opacity: 0; } }
 
 [data-view="board"] #panels { display: grid; }
 #panels { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); grid-auto-rows: 116px; align-content: start; gap: 8px; padding: 4px 16px 16px; overflow-y: auto; }
@@ -108,6 +134,7 @@ header button:not(.icon) { height: 28px; margin-right: 4px; padding: 0 12px; bor
 #mic-state { font-size: 13px; text-decoration: none; }
 #mic-state::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 8px 2px 0; border-radius: 50%; background: var(--muted); }
 #mic-state.on::before { background: var(--accent); }
+#mic-state.bad::before { background: var(--bad); }
 
 [data-view="settings"] #settings { display: block; }
 #settings { padding: 0 32px 16px; overflow-y: auto; }
@@ -115,7 +142,7 @@ header button:not(.icon) { height: 28px; margin-right: 4px; padding: 0 12px; bor
 #settings section:last-child { border: 0; }
 #settings h2 { margin-bottom: 8px; }
 #settings .row label { flex: none; }
-#settings select { flex: 0 1 260px; text-overflow: ellipsis; }
+#settings :is(select, input[type="text"]) { flex: 0 1 260px; text-overflow: ellipsis; }
 #settings .note { margin-top: 8px; text-wrap: pretty; }
 #mic-fix { margin-top: 12px; }
 .keys { display: flex; align-items: center; gap: 12px; }
@@ -135,6 +162,8 @@ dialog #delete { margin-right: auto; color: var(--bad); }
 
 /* ---- Editor ---- */
 .editor header { height: 40px; padding-right: 150px; }
+.editor header input.name { flex: 0 1 auto; field-sizing: content; min-width: 48px; height: 28px; margin-left: 0; padding: 0 8px; border-color: transparent; border-radius: 6px; background: none; }
+.editor header input.name:hover { background: var(--raised); }
 .tools { display: flex; align-items: center; gap: 4px; flex: none; min-height: 52px; padding: 0 16px; border-bottom: 1px solid var(--line); }
 .tools button:not(.icon) { height: 32px; padding: 0 12px; font-size: 13px; }
 .tools .icon { width: 32px; height: 32px; }

@@ -6,15 +6,17 @@ const { isShortcut, showKeys } = require('../ui/shortcut');
 
 const MAX_LANES = 8;
 const FILE = /^[0-9a-f-]{36}\.[a-z0-9]{1,5}$/;
-const DEFAULTS = { master: 0.8, pinned: true, bounds: null, mic: null, cable: null, ears: null, stopKeys: '', printedKeys: {}, keepFiles: false, sounds: [] };
+const DEFAULTS = { name: '', master: 0.8, pinned: true, askUpdates: true, bounds: null, mic: null, cable: null, ears: null, stopKeys: '', printedKeys: {}, keepFiles: false, sounds: [] };
 
 const number = (low, high) => (value) => Number.isFinite(value) && value >= low && value <= high;
 const isText = (longest) => (value) => typeof value === 'string' && value.length <= longest;
+const yesNo = (value) => typeof value === 'boolean';
 const isKeys = (value) => value === '' || isShortcut(value);
 const isDevice = (value) => value === null || (isText(300)(value?.id) && isText(300)(value?.label));
 const SETTINGS = {
+  name: isText(40), // for the welcome; empty for a random one
   master: number(0, 1),
-  pinned: (value) => typeof value === 'boolean',
+  pinned: yesNo, askUpdates: yesNo,
   bounds: (value) => ['x', 'y', 'width', 'height'].every((side) => Number.isInteger(value?.[side])),
   mic: isDevice, cable: isDevice, ears: isDevice,
   stopKeys: isKeys,

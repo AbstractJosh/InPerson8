@@ -1,16 +1,46 @@
 const el = (id) => document.getElementById(id);
 const BARS = 40;
-const GREETING = `Welcome ${NAMES[Math.floor(Math.random() * NAMES.length)]}`; // someone else every time
-document.querySelector('#welcome h1').textContent = GREETING;
 
 let state = null;
 let view = 'board'; // or 'settings'
 let devices = null;
-let removed = null; // the last deleted sound and its place, for Undo
 const panels = new Map(); // sound id -> { root, knob, clips, buffer, bars, broken }
 const mixer = createMixer({ onChange: showPlaying });
 
-// ---- Problems and Undo ----
+// ---- The welcome ----
+
+function greet() {
+  document.querySelector('#welcome h1').textContent = `Welcome ${state.name || NAMES[Math.floor(Math.random() * NAMES.length)]}`;
+}
+
+// The logo flies to its place in the bar. The window can have any size, so both places are measured when it starts.
+function enter() {
+  if (!state || !document.body.classList.contains('welcoming')) return;
+  document.body.classList.replace('welcoming', 'entering');
+  const from = el('logo').getBoundingClientRect();
+  const to = document.querySelector('header img').getBoundingClientRect();
+  const x = to.x + to.width / 2 - from.x - from.width / 2;
+  const y = to.y + to.height / 2 - from.y - from.height / 2;
+  const timing = { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 900, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', fill: 'forwards' };
+  const moves = [
+    el('logo').animate({ transform: ['none', `translate(${x}px, ${y}px) scale(${to.height / from.height})`] }, timing),
+    document.querySelector('#logo .waves').animate({ transform: ['rotate(0deg)', 'rotate(720deg)'] }, timing),
+  ];
+  const land = () => moves.forEach((move) => move.finish()); // what was measured is no longer true
+  addEventListener('resize', land);
+  moves[0].onfinish = () => {
+    removeEventListener('resize', land);
+    document.body.classList.remove('entering');
+    el('welcome').remove();
+  };
+}
+
+el('welcome').addEventListener('click', enter);
+document.addEventListener('keydown', (event) => {
+  if (['Enter', ' ', 'Escape'].includes(event.key) && !event.target.closest('button')) enter(); // a button clicks by itself
+});
+
+// ---- Problems and toasts ----
 
 let problemTimer;
 function showProblem(message) {
@@ -26,17 +56,18 @@ function showProblem(message) {
 const run = (...args) => app.run(...args).catch((error) => showProblem(error.message));
 
 let toastTimer;
-function showUndo(sound) {
-  document.querySelector('#toast span').textContent = `Deleted ${sound.name}`;
+function showToast(text, action, work) {
+  const button = document.querySelector('#toast button');
+  document.querySelector('#toast span').textContent = text;
+  button.textContent = action;
+  button.onclick = () => {
+    el('toast').hidden = true;
+    work();
+  };
   el('toast').hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el('toast').hidden = true; }, 8000);
 }
-
-el('undo').addEventListener('click', () => {
-  el('toast').hidden = true;
-  run('save-sound', removed.sound, removed.at);
-});
 
 // ---- Panels ----
 
@@ -145,6 +176,7 @@ function showPanels() {
     panel.find('kbd').classList.toggle('dead', dead);
     panel.find('kbd').title = dead ? 'Another app uses this shortcut' : '';
     panel.find('.more').ariaLabel = `Options for ${sound.name}`;
+    panel.find('.more').title = 'Rename, set a shortcut or edit';
     panel.find('.stop').ariaLabel = `Stop ${sound.name}`;
     panel.knob.set(sound.volume, `Volume of ${sound.name}`);
     loadSound(panel, sound);
@@ -155,19 +187,25 @@ new ResizeObserver(() => { for (const [id, panel] of panels) drawBars(panel, mix
 
 // ---- Adding ----
 
+// Resolves with the ids of the new sounds.
 async function addFiles(files) {
+  enter();
   const problems = [];
+  const ids = [];
   document.body.classList.add('busy');
   for (const file of files) {
     try {
       const added = await importFile(file);
-      await app.run('save-sound', { id: crypto.randomUUID(), name: added.name, keys: '', volume: 0.8, lanes: 1, clips: [wholeFile(added)] });
+      const id = crypto.randomUUID();
+      await app.run('save-sound', { id, name: added.name, keys: '', volume: 0.8, lanes: 1, clips: [wholeFile(added)] });
+      ids.push(id);
     } catch (error) {
       problems.push(error.message);
     }
   }
   document.body.classList.remove('busy');
   if (problems.length) showProblem(problems.join('. '));
+  return ids;
 }
 
 for (const id of ['add', 'add-first']) el(id).addEventListener('click', () => el('files').click());
@@ -186,6 +224,54 @@ document.addEventListener('drop', (event) => {
   addFiles([...event.dataTransfer.files]);
 });
 
+// ---- Recording ----
+
+let take = null; // what records the microphone; empty while Windows still opens it
+
+const clock = (seconds) => `0:${String(Math.floor(seconds)).padStart(2, '0')}`;
+
+function showTake() {
+  el('take').hidden = !take?.done;
+  el('record').ariaPressed = Boolean(take);
+  tellBusy();
+}
+
+// An update waits for this.
+const tellBusy = () => app.send('busy', Boolean(take || (devices?.listenOn && devices.mic)));
+
+async function startTake() {
+  if (!devices?.mic) return showProblem(devices?.mics.length ? 'Choose your microphone in the settings first' : 'Windows has no microphone to record');
+  showProblem();
+  take = {};
+  showTake();
+  try {
+    take = await openTake(devices.mic.deviceId);
+  } catch (error) {
+    take = null;
+    showTake();
+    return showProblem(`Windows did not open your microphone: ${error.message}`);
+  }
+  showTake();
+  requestAnimationFrame(function move() {
+    if (!take) return;
+    document.querySelector('#take [role="timer"]').textContent = `${clock(take.seconds())} of ${clock(LONGEST_TAKE)}`;
+    el('level').value = take.level();
+    requestAnimationFrame(move);
+  });
+  const recorded = await take.done;
+  take = null;
+  showTake();
+  if (!recorded) return;
+  let number = 1;
+  while (state.sounds.some(({ name }) => name === `Recording ${number}`)) number++;
+  const [id] = await addFiles([new File([recorded], `Recording ${number}.webm`)]);
+  if (id) showToast(`Added Recording ${number}`, 'Rename or edit', () => openDetails(id));
+}
+
+el('record').addEventListener('click', () => (take ? take.stop?.() : startTake()));
+el('take-stop').addEventListener('click', () => take?.stop());
+el('take-cancel').addEventListener('click', () => take?.stop(false));
+
 // ---- One sound's details ----
 
 let opened = null; // the sound whose details are open
@@ -198,6 +284,7 @@ function openDetails(id) {
   showDetails();
   app.send('keyboard', true);
   el('details').showModal();
+  el('sound-name').select();
 }
 
 function showDetails() {
@@ -222,9 +309,10 @@ el('edit').addEventListener('click', () => {
   el('details').close();
 });
 el('delete').addEventListener('click', () => {
-  removed = { sound: openedSound(), at: state.sounds.indexOf(openedSound()) };
+  const sound = openedSound();
+  const at = state.sounds.indexOf(sound);
   run('remove-sound', opened);
-  showUndo(removed.sound);
+  showToast(`Deleted ${sound.name}`, 'Undo', () => run('save-sound', sound, at));
   el('details').close();
 });
 el('details').addEventListener('close', () => {
@@ -280,14 +368,33 @@ function fill(select, list, picked, ...first) {
   select.value = picked?.deviceId ?? '';
 }
 
+// The Steam mic passes on raw data. Unless Windows has both its ends in the same format, voices come out slowed down.
+// ponytail: Chromium does not tell the bit depth, which has to match too. The help asks for all three.
+async function distorts({ cable, listenOn }) {
+  if (!listenOn || !/steam streaming/i.test(cable.label)) return false;
+  const { sampleRate: { min, max }, channelCount } = listenOn.getCapabilities(); // the device's own rate and 48000
+  const context = new AudioContext({ sinkId: cable.deviceId });
+  const same = context.sampleRate === (min < 48000 ? min : max) && context.destination.maxChannelCount === channelCount.max;
+  await context.close();
+  return !same;
+}
+
+let looks = 0;
+
 async function showDevices() {
-  devices = pickDevices(await navigator.mediaDevices.enumerateDevices(), state);
+  const look = ++looks;
+  const picked = pickDevices(await navigator.mediaDevices.enumerateDevices(), state);
+  const distorted = await distorts(picked);
+  if (look !== looks) return; // a later look knows better
+  devices = picked;
   const { mics, cables, outputs, mic, cable, ears, listenOn } = devices;
   fill(el('mic'), mics, mic, 'None');
   fill(el('cable'), cables, cable, cables.length ? 'Off' : 'None found');
   fill(el('ears'), outputs, ears, 'Windows default');
 
-  const [help, fix, page] = listenOn
+  const [help, fix, page] = distorted
+    ? ['Windows has the two ends of the Steam mic in different formats, so people would hear you slowed down. Open the sound settings and give “Steam Streaming Microphone” the same format under output and under input, such as 2 channels, 32 bit, 48000 Hz.', 'Open sound settings', 'recording']
+    : listenOn
     ? [`In Discord or your game, choose “${plain(listenOn.label)}” as the microphone and turn off noise suppression, or it may remove your sounds. Your voice goes through InPerson8, so keep it open.`]
     : cable ? [`Windows has the “${maker(cable.label) ?? plain(cable.label)}” input turned off. Open the sound settings, find it under input devices and allow it.`, 'Open sound settings', 'recording']
       : cables.length ? ['Choose a virtual mic so that other people hear your sounds.']
@@ -296,34 +403,71 @@ async function showDevices() {
   el('mic-fix').hidden = !fix;
   el('mic-fix').textContent = fix ?? '';
   el('mic-fix').dataset.page = page ?? '';
-  el('mic-state').textContent = listenOn ? 'Mic on' : 'Only you hear this';
+  el('mic-state').textContent = distorted ? 'Fix your mic' : listenOn ? 'Mic on' : 'Only you hear this';
   el('mic-state').classList.toggle('on', Boolean(listenOn));
+  el('mic-state').classList.toggle('bad', distorted);
+  tellBusy();
   // The microphone stays closed until something can listen to the virtual one.
   await mixer.setDevices({ ears, mic, cable: listenOn && cable }).catch((error) => showProblem(`Windows did not open a sound device: ${error.message}`));
 }
 
 for (const name of ['mic', 'cable', 'ears']) {
   el(name).addEventListener('change', async () => {
-    const device = (await navigator.mediaDevices.enumerateDevices()).find(({ deviceId }) => deviceId === el(name).value);
+    const chosen = el(name).value; // the lists may be filled again meanwhile
+    const device = (await navigator.mediaDevices.enumerateDevices()).find(({ deviceId }) => deviceId === chosen);
     await run('set', { [name]: device ? { id: device.deviceId, label: device.label } : name === 'ears' ? null : OFF });
   });
 }
 el('mic-fix').addEventListener('click', () => app.send('open', el('mic-fix').dataset.page));
 navigator.mediaDevices.addEventListener('devicechange', showDevices);
 
+// ---- Updates ----
+
+let updateLater = false; // "Not now" lasts until the next start
+
+function updateLine({ version, percent, waiting, problem }) {
+  if (waiting) return `InPerson8 ${version} installs when you close the app`;
+  if (percent !== null) return `Downloading InPerson8 ${version}, ${percent}%`;
+  return problem ?? `InPerson8 ${version} is out`;
+}
+
+function showUpdate() {
+  const { update, askUpdates } = state;
+  const agreed = Boolean(update) && update.percent !== null;
+  const shown = agreed || Boolean(update && askUpdates && !updateLater);
+  el('update').hidden = !shown;
+  document.querySelector('#update p').textContent = shown ? updateLine(update) : '';
+  for (const id of ['update-now', 'update-later', 'update-never']) el(id).hidden = agreed;
+  el('update-now').textContent = update?.problem ? 'Try again' : 'Update';
+  el('ask-updates').checked = askUpdates;
+}
+
+el('update-now').addEventListener('click', () => run('update'));
+el('update-later').addEventListener('click', () => {
+  updateLater = true;
+  showUpdate();
+});
+el('update-never').addEventListener('click', () => run('set', { askUpdates: false }));
+el('ask-updates').addEventListener('change', () => {
+  updateLater = false;
+  run('set', { askUpdates: el('ask-updates').checked });
+});
+
 // ---- The window ----
 
 function show(next) {
   const before = state;
   state = next;
-  document.body.dataset.view = view === 'settings' ? 'settings' : state.sounds.length ? 'board' : 'welcome';
-  document.querySelector('header .name').textContent = document.body.dataset.view === 'board' ? GREETING : 'InPerson8';
+  if (!before) greet();
+  document.body.dataset.view = view === 'settings' ? 'settings' : state.sounds.length ? 'board' : 'empty';
   el('pin').ariaPressed = state.pinned;
   el('master').value = state.master;
   document.querySelector('.master output').textContent = `${Math.round(state.master * 100)}%`;
   mixer.setMaster(state.master);
   showPanels();
+  showUpdate();
   showKeysOn(el('stop-keys'), state.stopKeys);
+  if (document.activeElement !== el('name')) el('name').value = state.name;
   if (el('details').open) showDetails();
   if (!before || ['mic', 'cable', 'ears'].some((name) => JSON.stringify(before[name]) !== JSON.stringify(state[name]))) showDevices();
 }
@@ -333,8 +477,11 @@ function go(to) {
   showProblem();
   app.send('keyboard', view === 'settings');
   show(state);
+  showDevices(); // Windows does not tell when a device gets another format
 }
 
+el('name').addEventListener('change', () => run('set', { name: el('name').value.trim() }));
+el('name').addEventListener('keydown', (event) => { if (event.key === 'Enter') el('name').blur(); });
 el('to-settings').addEventListener('click', () => go('settings'));
 el('mic-state').addEventListener('click', () => go('settings'));
 el('back').addEventListener('click', () => go('board'));
@@ -351,4 +498,10 @@ el('master').addEventListener('change', () => run('set', { master: el('master').
 app.on('press', press);
 app.on('stop', () => mixer.stopAll());
 app.on('state', show);
+// On its own: a whole new state every second would move the knob that the user is turning.
+app.on('update', (update) => {
+  if (!state) return; // it comes with the first state
+  state.update = update;
+  showUpdate();
+});
 app.run('state').then(show);

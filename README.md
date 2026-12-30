@@ -5,7 +5,8 @@
 A small soundboard that stays on top of your other windows. Play a sound with a click or a shortcut: you hear it, and so do the
 people on your call or in your game.
 
-It runs on 64-bit Windows 10 and 11.
+It runs on 64-bit Windows 10 and 11. [Download the newest version](https://github.com/AbstractJosh/InPerson8/releases/latest) and run
+the installer. It is not signed, so Windows may show a warning.
 
 ![The board: panels with a waveform, a shortcut and a volume knob each](docs/board.png)
 
@@ -16,22 +17,27 @@ Windows does not let an app put sound into your real microphone. InPerson8 mixes
 
 1. Install a virtual mic. [VB-CABLE](https://vb-audio.com/Cable/) is free to download. If you have Steam, you may already have
    one: **Steam Streaming Microphone**, which Windows may have turned off.
-2. Open the settings in InPerson8. It finds the virtual mic, and says so if you still have to turn it on in Windows.
+2. Open the settings in InPerson8. It finds the virtual mic, and says so if you still have to change something in Windows. The Steam mic
+   needs the same format under output and under input, or people hear you slowed down.
 3. In Discord or your game, choose that virtual mic as your microphone, for example **CABLE Output**.
 4. Turn off noise suppression there, or it may remove your sounds.
 
-Keep InPerson8 open while you talk. Your voice goes through it. It only opens your microphone when there is a virtual mic to send it to.
+Keep InPerson8 open while you talk. Your voice goes through it. It only opens your microphone when there is a virtual mic to send it to,
+and while you record.
 
 ## The board
 
 - **Add sounds** with the button or by dropping files on the window: MP3, WAV, OGG, Opus, FLAC, M4A, and the sound of MP4 and WebM
   videos, up to 15 minutes each. InPerson8 keeps its own copy.
+- **Record** with the round button at the top: up to 30 seconds from your microphone. The recording becomes a sound like any other.
 - **Volume:** drag a knob up or down, scroll on it, or double-click to put it back. The bar at the bottom is the master volume. It
   does not change your voice.
-- **Shortcuts, name, editing:** press the dots on a panel, or right-click it. Shortcuts work in every app. A key on its own, such as
+- **Rename, shortcuts, editing:** press the dots on a panel, or right-click it. Shortcuts work in every app. A key on its own, such as
   F6, stops working elsewhere while InPerson8 is open.
 - **The pin** keeps the board on top. While it is on, clicking the board does not take the keyboard away from your game.
   A game in exclusive full screen still covers it, so use borderless or windowed mode.
+
+The welcome screen greets you with a different name every time. To see your own, enter it in the settings.
 
 ## The timeline
 
@@ -52,7 +58,16 @@ hear the editor.
 | -, =, \ | Zoom out, zoom in, show everything. Ctrl+scroll zooms too |
 
 Drag a clip to move it and its ends to trim it. Dropping it on another clip covers that part. Hold Ctrl to push the other clip back
-instead. The knob at the top right sets the volume of the selected clips.
+instead. The knob at the top right sets the volume of the selected clips. Click the name at the top left to rename the sound.
+
+## Updates
+
+When InPerson8 starts, it looks on GitHub for a newer version and asks before installing it. **Not now** asks again next time.
+**Don't ask again** stops looking until you tick **Look for updates when InPerson8 starts** in the settings. An update never restarts
+InPerson8 while it passes on your voice, while you record or while an editor is open. It waits until you close the app. Version 0.1.0
+cannot do this, so install the next one by hand.
+
+That is all InPerson8 uses the internet for. Your sounds and recordings stay on your PC.
 
 ## Run it from the source
 
@@ -63,11 +78,11 @@ npm test
 npm run dist
 ```
 
-The last one makes an installer in `dist/`. It is not signed, so Windows may warn about it. Sounds and settings are in
-`%APPDATA%\InPerson8`.
+The last one makes the installer. A release needs three files from `dist`: the installer, its `.blockmap` and `latest.yml`. Without them,
+installed copies do not see the update. Sounds and settings are in `%APPDATA%\InPerson8`.
 
 ## Credits
 
-[Electron](https://www.electronjs.org/), and the [Instrument Sans](https://github.com/Instrument/instrument-sans) font under the SIL
+[Electron](https://www.electronjs.org/), [electron-updater](https://www.electron.build/), and the [Instrument Sans](https://github.com/Instrument/instrument-sans) font under the SIL
 Open Font License. The names on the welcome screen come from the
 [popular names by country dataset](https://github.com/sigpwned/popular-names-by-country-dataset), which collects them from Wikipedia. The logo was generated with ChatGPT and redrawn as SVG. InPerson8 is under the [MIT license](LICENSE).

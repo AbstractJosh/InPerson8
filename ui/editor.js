@@ -460,8 +460,23 @@ el('files').addEventListener('change', () => {
   el('files').value = '';
 });
 
+el('title').addEventListener('change', async () => {
+  const name = el('title').value.trim();
+  try {
+    if (name) await app.run('save-sound', { ...sound, name });
+  } catch (error) {
+    showProblem(`Not renamed: ${error.message}`);
+  }
+  el('title').value = sound.name;
+});
+
 document.addEventListener('keydown', (event) => {
   if (drag) return;
+  if (event.target === el('title')) {
+    if (event.key === 'Escape') el('title').value = sound.name;
+    if (['Enter', 'Escape'].includes(event.key)) el('title').blur();
+    return;
+  }
   if (event.target.matches('[role="slider"], input') && /^(Arrow|Page|Home|End)/.test(event.key)) return; // it turns with these
   const { ctrlKey, shiftKey } = event;
   const key = `${ctrlKey ? 'Ctrl+' : ''}${event.key.length === 1 ? event.key.toLowerCase() : event.key}`;
@@ -508,7 +523,7 @@ window.addEventListener('beforeunload', (event) => { if (JSON.stringify(edit) !=
 function useState(state) {
   sound = state.sounds.find(({ id }) => id === soundId) ?? sound;
   document.title = `${sound.name} - InPerson8`;
-  el('title').textContent = sound.name;
+  if (document.activeElement !== el('title')) el('title').value = sound.name;
 }
 
 async function open() {

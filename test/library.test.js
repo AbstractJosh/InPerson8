@@ -91,3 +91,11 @@ test('settings that make no sense are refused', () => {
   const library = createLibrary({ dir: folder() });
   for (const bad of [{ master: 3 }, { pinned: 'yes' }, { sounds: [] }, { mic: 'x' }, { stopKeys: 'Escape' }, { constructor: 1 }]) assert.throws(() => library.set(bad), JSON.stringify(bad));
 });
+
+test('it looks for updates until the user turns that off', () => {
+  const dir = folder();
+  const library = createLibrary({ dir });
+  assert.equal(library.get().askUpdates, true);
+  library.set({ askUpdates: false });
+  assert.equal(createLibrary({ dir }).get().askUpdates, false);
+});
