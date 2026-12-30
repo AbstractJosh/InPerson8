@@ -1,0 +1,530 @@
+const el = (id) => document.getElementById(id);
+const soundId = new URLSearchParams(location.search).get('id');
+
+const RULER = 28;
+const LANE = 96;
+const MOST_LANES = 8;
+const BLOCK = 256; // samples that share one peak
+const ZOOM = { least: 4, most: 2000 }; // pixels a second
+const EDGE = 7; // pixels at the end of a clip that trim it
+const REACH = 8; // pixels from which it snaps
+
+let sound; // as it was saved
+let edit = { lanes: 1, clips: [] }; // as it is on the timeline
+let saved = edit;
+let past = [];
+let future = [];
+let selected = [];
+let tool = 'select';
+let snapping = true;
+let zoom = 100;
+let playhead = 0;
+let playing = null; // { sources, from, at }
+let drag = null;
+const buffers = new Map(); // file -> its sound
+const peaks = new Map(); // file -> lowest and highest value of every block
+const clipEls = new Map();
+
+// Only the user hears the editor. It never goes to the virtual mic.
+const speakers = new AudioContext({ sampleRate: RATE });
+
+// ---- Problems ----
+
+let problemTimer;
+function showProblem(message) {
+  el('problem').textContent = message ?? '';
+  el('problem').hidden = !message;
+  clearTimeout(problemTimer);
+  if (message) problemTimer = setTimeout(showProblem, 8000);
+  draw();
+}
+
+// ---- Editing ----
+
+const chosen = () => edit.clips.filter(({ id }) => selected.includes(id));
+const fileLength = ({ file }) => buffers.get(file).duration;
+
+// Every change goes through here, so that it can be undone.
+function change(next) {
+  next = { ...edit, ...next };
+  if (JSON.stringify(next) === JSON.stringify(edit)) return;
+  past.push(edit);
+  future = [];
+  showEdit(next);
+}
+
+function showEdit(next) {
+  edit = next;
+  selected = selected.filter((id) => edit.clips.some((clip) => clip.id === id));
+  if (playing) play(); // from here, with the change
+  show();
+}
+
+function undo() {
+  if (!past.length) return;
+  future.push(edit);
+  showEdit(past.pop());
+}
+function redo() {
+  if (!future.length) return;
+  past.push(edit);
+  showEdit(future.pop());
+}
+
+function erase(ripple) {
+  change({ clips: remove(edit.clips, selected, ripple) });
+}
+
+// Cuts the selected clips at the playhead, or whatever is under it when none is.
+function cutAtPlayhead(all) {
+  const under = chosen().filter((clip) => playhead > clip.start && playhead < end(clip));
+  change({ clips: all || !under.length ? cut(edit.clips, playhead) : under.reduce((clips, { lane }) => cut(clips, playhead, lane), edit.clips) });
+}
+
+async function addFiles(files, at = null, lane = 0) {
+  const problems = [];
+  for (const file of files) {
+    try {
+      const added = await importFile(file);
+      keep(added.file, added.buffer);
+      const clip = wholeFile(added, { lane, start: at ?? duration(edit.clips.filter((other) => other.lane === lane)) });
+      if (at !== null) at = end(clip);
+      selected = [clip.id];
+      change({ clips: drop(edit.clips, [clip]) });
+      if (end(clip) * zoom > el('scroller').scrollLeft + el('scroller').clientWidth) fit(); // so that it can be seen
+    } catch (error) {
+      problems.push(error.message);
+    }
+  }
+  if (problems.length) showProblem(problems.join('. '));
+}
+
+// ---- Playing ----
+
+const now = () => (playing ? Math.max(playing.from, playing.from + speakers.currentTime - playing.at) : playhead);
+
+function pause() {
+  if (!playing) return;
+  playhead = Math.min(now(), Math.max(duration(edit.clips), playing.from));
+  playing.sources.forEach((source) => source.stop());
+  playing = null;
+  showPlay();
+}
+
+function play() {
+  pause();
+  const length = duration(edit.clips);
+  if (!length) return;
+  if (playhead >= length - 0.005) playhead = 0;
+  speakers.resume();
+  const at = speakers.currentTime + 0.02;
+  playing = { sources: schedule(speakers, speakers.destination, edit.clips, buffers, playhead, at), from: playhead, at };
+  const session = playing;
+  requestAnimationFrame(function follow() {
+    if (playing !== session) return;
+    if (now() >= duration(edit.clips)) {
+      pause();
+    } else {
+      const x = now() * zoom - el('scroller').scrollLeft;
+      if (x < 0 || x > el('scroller').clientWidth) el('scroller').scrollLeft = now() * zoom - 40;
+      requestAnimationFrame(follow);
+    }
+    draw();
+  });
+  showPlay();
+}
+
+function showPlay() {
+  el('play').ariaLabel = playing ? 'Pause' : 'Play';
+  el('play').querySelector('path').setAttribute('d', playing ? 'M7 5h3v14H7zM14 5h3v14h-3z' : 'M8 5v14l11-7z');
+}
+
+function seek(time) {
+  const wasPlaying = Boolean(playing);
+  pause();
+  playhead = Math.max(0, time);
+  if (wasPlaying && playhead < duration(edit.clips)) play();
+  draw();
+}
+
+// ---- Drawing ----
+
+function keep(file, buffer) {
+  buffers.set(file, buffer);
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel));
+  const blocks = new Float32Array(Math.ceil(buffer.length / BLOCK) * 2);
+  for (let block = 0; block < blocks.length / 2; block++) [blocks[block * 2], blocks[block * 2 + 1]] = extremes(channels, block * BLOCK, (block + 1) * BLOCK);
+  peaks.set(file, { channels, blocks });
+}
+
+function extremes(channels, from, to) {
+  let low = 0;
+  let high = 0;
+  for (const samples of channels) {
+    for (let i = from; i < Math.min(to, samples.length); i++) {
+      if (samples[i] < low) low = samples[i];
+      else if (samples[i] > high) high = samples[i];
+    }
+  }
+  return [low, high];
+}
+
+function peakBetween({ channels, blocks }, from, to) {
+  if (to - from < BLOCK * 2) return extremes(channels, Math.floor(from), Math.max(Math.floor(from) + 1, Math.ceil(to)));
+  let low = 0;
+  let high = 0;
+  for (let block = Math.floor(from / BLOCK); block < Math.min(to / BLOCK, blocks.length / 2); block++) {
+    low = Math.min(low, blocks[block * 2]);
+    high = Math.max(high, blocks[block * 2 + 1]);
+  }
+  return [low, high];
+}
+
+const clock = (time, digits) => `${Math.floor(time / 60)}:${(time % 60).toFixed(digits).padStart(digits ? 3 + digits : 2, '0')}`;
+
+// The ruler, the waveforms and the playhead, for the part of the timeline that is in view.
+function draw() {
+  const { clientWidth: width, clientHeight: height, scrollLeft, scrollTop } = el('scroller');
+  const canvas = el('drawing');
+  const [wide, high] = [Math.round(width * devicePixelRatio), Math.round(height * devicePixelRatio)];
+  if (canvas.width !== wide || canvas.height !== high) Object.assign(canvas, { width: wide, height: high });
+  const context = canvas.getContext('2d');
+  context.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  context.clearRect(0, 0, width, height);
+
+  for (const clip of edit.clips) {
+    const left = clip.start * zoom - scrollLeft;
+    const right = end(clip) * zoom - scrollLeft;
+    const middle = RULER + clip.lane * LANE + LANE / 2 + 9 - scrollTop;
+    const source = peaks.get(clip.file);
+    if (!source) continue;
+    const perPixel = RATE / zoom;
+    context.fillStyle = selected.includes(clip.id) ? '#f0c987' : '#b98f4c';
+    for (let x = Math.max(0, Math.ceil(left)); x < Math.min(width, right - 1); x++) {
+      const from = clip.in * RATE + (x - left) * perPixel;
+      const [low, top] = peakBetween(source, from, from + perPixel).map((level) => Math.max(-1, Math.min(1, level * clip.gain)) * (LANE / 2 - 16));
+      context.fillRect(x, middle - top, 1, Math.max(1, top - low));
+    }
+  }
+
+  context.fillStyle = '#0b0b0c';
+  context.fillRect(0, 0, width, RULER);
+  context.fillStyle = '#2a2a2c';
+  context.fillRect(0, RULER - 1, width, 1);
+  const step = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300].find((seconds) => seconds * zoom >= 72) ?? 600;
+  context.font = '11px "Instrument Sans"';
+  for (let tick = Math.floor(scrollLeft / zoom / step) * 5; tick * step / 5 * zoom - scrollLeft < width; tick++) {
+    const x = Math.round(tick * step / 5 * zoom - scrollLeft);
+    const labelled = tick % 5 === 0;
+    context.fillStyle = labelled ? '#5a5956' : '#333336';
+    context.fillRect(x, RULER - (labelled ? 9 : 5), 1, labelled ? 9 : 5);
+    context.fillStyle = '#a8a7a3';
+    if (labelled) context.fillText(clock(tick * step / 5, step < 0.1 ? 2 : step < 1 ? 1 : 0), x + 4, 13);
+  }
+
+  const x = Math.round(now() * zoom - scrollLeft);
+  context.fillStyle = '#f4f2ee';
+  context.fillRect(x, RULER - 12, 1, height);
+  context.beginPath();
+  context.roundRect(Math.max(0, x - 5), RULER - 14, 11, 12, [2, 2, 5, 5]);
+  context.fill();
+  el('time').textContent = `${clock(now(), 2)} / ${clock(duration(edit.clips), 2)}`;
+}
+
+function show() {
+  const { clips, lanes } = edit;
+  const width = Math.max(el('scroller').clientWidth, duration(clips) * zoom + el('scroller').clientWidth * 0.5);
+  el('content').style.width = `${width}px`;
+  el('content').style.height = `${RULER + lanes * LANE}px`;
+  document.querySelector('.timeline').dataset.lanes = lanes;
+
+  const laneEls = [...document.querySelectorAll('.lane')];
+  laneEls.slice(lanes).forEach((lane) => lane.remove());
+  for (let lane = laneEls.length; lane < lanes; lane++) {
+    const made = document.createElement('div');
+    made.className = 'lane';
+    made.style.top = `${RULER + lane * LANE}px`;
+    made.style.height = `${LANE}px`;
+    el('content').append(made);
+  }
+  el('heads').replaceChildren(...Array.from({ length: lanes }, (_, lane) => {
+    const head = document.createElement('div');
+    head.className = 'lane-head';
+    head.style.top = `${RULER + lane * LANE - el('scroller').scrollTop}px`;
+    head.style.height = `${LANE}px`;
+    head.innerHTML = '<span></span><button class="icon" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 7L7 17M7 7l10 10"/></svg></button>';
+    head.firstElementChild.textContent = lane + 1;
+    head.lastElementChild.ariaLabel = `Remove lane ${lane + 1}`;
+    head.lastElementChild.title = 'Remove this lane and its clips';
+    head.lastElementChild.addEventListener('click', () => change({ clips: removeLane(edit.clips, lane), lanes: edit.lanes - 1 }));
+    return head;
+  }));
+
+  for (const [id, clipEl] of clipEls) {
+    if (clips.some((clip) => clip.id === id)) continue;
+    clipEl.remove();
+    clipEls.delete(id);
+  }
+  for (const clip of clips) {
+    if (!clipEls.has(clip.id)) {
+      const made = document.createElement('div');
+      made.className = 'clip';
+      made.dataset.id = clip.id;
+      made.innerHTML = '<span class="label"></span>';
+      el('content').append(made);
+      clipEls.set(clip.id, made);
+    }
+    const clipEl = clipEls.get(clip.id);
+    clipEl.style.left = `${clip.start * zoom}px`;
+    clipEl.style.width = `${Math.max(2, (clip.out - clip.in) * zoom - 1)}px`;
+    clipEl.style.top = `${RULER + clip.lane * LANE + 4}px`;
+    clipEl.style.height = `${LANE - 9}px`;
+    clipEl.classList.toggle('selected', selected.includes(clip.id));
+    clipEl.firstElementChild.textContent = clock(clip.out - clip.in, 2);
+  }
+
+  el('empty').hidden = clips.length > 0;
+  el('select').ariaPressed = tool === 'select';
+  el('razor').ariaPressed = tool === 'razor';
+  el('snap').ariaPressed = snapping;
+  el('scroller').dataset.tool = tool;
+  el('undo').disabled = !past.length;
+  el('redo').disabled = !future.length;
+  el('delete').disabled = !selected.length;
+  el('add-lane').disabled = lanes >= MOST_LANES;
+  el('save').disabled = el('save-new').disabled = !clips.length;
+  el('clip-volume').classList.toggle('off', !selected.length);
+  if (selected.length) clipKnob.set(turnOf(chosen()[0].gain));
+  el('zoom').value = Math.log(zoom / ZOOM.least) / Math.log(ZOOM.most / ZOOM.least);
+  draw();
+}
+
+function setZoom(to, x = Math.min(Math.max(now() * zoom - el('scroller').scrollLeft, 0), el('scroller').clientWidth)) {
+  const time = (el('scroller').scrollLeft + x) / zoom;
+  zoom = Math.min(ZOOM.most, Math.max(ZOOM.least, to));
+  show();
+  el('scroller').scrollLeft = time * zoom - x;
+  draw();
+}
+const fit = () => {
+  setZoom((el('scroller').clientWidth - 48) / (duration(edit.clips) || 10));
+  el('scroller').scrollLeft = 0;
+};
+
+// ---- Clip volume: half a turn is as recorded, a full turn is four times that ----
+
+const gainOf = (turn) => (turn * 2) ** 2;
+const turnOf = (gain) => Math.sqrt(gain) / 2;
+let beforeKnob = null; // the edit before the knob was touched, which is where Undo goes back to
+const clipKnob = createKnob({
+  label: 'Clip volume', value: 0.5, reset: 0.5,
+  text: (turn) => (turn ? `${Math.round(20 * Math.log10(gainOf(turn))) || 0}dB` : 'Off'),
+  onInput: (turn) => {
+    beforeKnob ??= edit;
+    edit = { ...edit, clips: edit.clips.map((clip) => (selected.includes(clip.id) ? { ...clip, gain: gainOf(turn) } : clip)) };
+    draw();
+  },
+  onChange: () => {
+    const next = edit;
+    edit = beforeKnob ?? edit;
+    beforeKnob = null;
+    change(next);
+  },
+});
+el('clip-volume').append(clipKnob);
+
+// ---- The pointer ----
+
+function pointAt(event) {
+  const box = el('content').getBoundingClientRect();
+  const y = event.clientY - box.top - RULER;
+  return { time: Math.max(0, (event.clientX - box.left) / zoom), lane: Math.min(edit.lanes - 1, Math.max(0, Math.floor(y / LANE))) };
+}
+
+const snapPoints = (without = []) => [0, now(), ...edit.clips.filter(({ id }) => !without.includes(id)).flatMap((clip) => [clip.start, end(clip)])];
+const snapped = (time, points) => (snapping ? snap(time, points, REACH / zoom) : time);
+
+function edgeAt(event) {
+  const clipEl = event.target.closest('.clip');
+  if (!clipEl || tool === 'razor') return null;
+  const box = clipEl.getBoundingClientRect();
+  const edge = Math.min(EDGE, box.width / 3);
+  return event.clientX < box.left + edge ? 'in' : event.clientX > box.right - edge ? 'out' : null;
+}
+
+el('scroller').addEventListener('pointerdown', (event) => {
+  const scroller = el('scroller');
+  const box = scroller.getBoundingClientRect();
+  if (event.button !== 0 || event.clientX > box.left + scroller.clientWidth || event.clientY > box.top + scroller.clientHeight) return; // the scrollbars
+  const { time, lane } = pointAt(event);
+  scroller.setPointerCapture(event.pointerId);
+  if (event.clientY < box.top + RULER) {
+    drag = { scrub: true };
+    return seek(snapped(time, snapPoints()));
+  }
+  const id = event.target.closest('.clip')?.dataset.id;
+  if (!id) {
+    selected = [];
+    return show();
+  }
+  if (tool === 'razor') return change({ clips: cut(edit.clips, snapped(time, snapPoints()), event.shiftKey ? null : lane) });
+
+  const edge = edgeAt(event);
+  if (event.shiftKey) selected = selected.includes(id) ? selected.filter((other) => other !== id) : [...selected, id];
+  else if (!selected.includes(id) || edge) selected = [id];
+  drag = { id, edge, time, lane, x: event.clientX, y: event.clientY, before: edit };
+  show();
+});
+
+el('scroller').addEventListener('pointermove', (event) => {
+  if (!drag) {
+    const clipEl = event.target.closest('.clip');
+    if (clipEl) clipEl.toggleAttribute('data-edge', Boolean(edgeAt(event)));
+    return;
+  }
+  const { time, lane } = pointAt(event);
+  if (drag.scrub) return seek(snapped(time, snapPoints()));
+  if (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 4) return;
+  drag.moved = true;
+  const { before, id, edge } = drag;
+  edit = before; // each move starts over from where the drag began
+  if (edge) {
+    const clip = before.clips.find((other) => other.id === id);
+    edit = { ...before, clips: trim(before.clips, id, edge, snapped(time, snapPoints([id])), fileLength(clip)) };
+  } else if (selected.length) {
+    const ends = chosen().flatMap((clip) => [clip.start, end(clip)]);
+    const by = snapMove(ends, time - drag.time, snapPoints(selected), snapping ? REACH / zoom : 0);
+    edit = { ...before, clips: move(before.clips, selected, by, lane - drag.lane, before.lanes, event.ctrlKey) };
+  }
+  show();
+});
+
+el('scroller').addEventListener('lostpointercapture', () => {
+  const { before } = drag ?? {};
+  drag = null;
+  if (!before || before === edit) return;
+  const next = edit;
+  edit = before;
+  change(next);
+});
+
+el('scroller').addEventListener('wheel', (event) => {
+  event.preventDefault();
+  const scroller = el('scroller');
+  if (event.ctrlKey || event.altKey) return setZoom(zoom * 1.2 ** -Math.sign(event.deltaY), event.clientX - scroller.getBoundingClientRect().left);
+  if (event.shiftKey || event.deltaX || scroller.scrollHeight <= scroller.clientHeight) scroller.scrollLeft += event.deltaX || event.deltaY;
+  else scroller.scrollTop += event.deltaY;
+}, { passive: false });
+el('scroller').addEventListener('scroll', () => {
+  [...el('heads').children].forEach((head, lane) => { head.style.top = `${RULER + lane * LANE - el('scroller').scrollTop}px`; });
+  draw();
+});
+new ResizeObserver(() => show()).observe(el('scroller'));
+
+document.addEventListener('dragover', (event) => {
+  event.preventDefault();
+  document.body.classList.add('dropping');
+});
+document.addEventListener('dragleave', (event) => { if (!event.relatedTarget) document.body.classList.remove('dropping'); });
+document.addEventListener('drop', (event) => {
+  event.preventDefault();
+  document.body.classList.remove('dropping');
+  const { time, lane } = pointAt(event);
+  addFiles([...event.dataTransfer.files], snapped(time, snapPoints()), lane);
+});
+
+// ---- Buttons and keys. The keys are the ones in Premiere Pro ----
+
+const actions = {
+  select: () => { tool = 'select'; show(); },
+  razor: () => { tool = 'razor'; show(); },
+  snap: () => { snapping = !snapping; show(); },
+  undo, redo,
+  play: () => (playing ? pause() : play()),
+  delete: (event) => erase(event.shiftKey),
+  add: () => el('files').click(),
+  'add-lane': () => change({ lanes: Math.min(MOST_LANES, edit.lanes + 1) }),
+  save: () => save(false),
+  'save-new': () => save(true),
+};
+for (const [id, work] of Object.entries(actions)) {
+  el(id).addEventListener('click', (event) => {
+    work(event);
+    draw();
+  });
+}
+el('zoom').addEventListener('input', () => setZoom(ZOOM.least * (ZOOM.most / ZOOM.least) ** el('zoom').valueAsNumber));
+el('zoom').addEventListener('pointerup', () => el('zoom').blur()); // the arrow keys go back to the playhead
+el('files').addEventListener('change', () => {
+  addFiles([...el('files').files]);
+  el('files').value = '';
+});
+
+document.addEventListener('keydown', (event) => {
+  if (drag) return;
+  if (event.target.matches('[role="slider"], input') && /^(Arrow|Page|Home|End)/.test(event.key)) return; // it turns with these
+  const { ctrlKey, shiftKey } = event;
+  const key = `${ctrlKey ? 'Ctrl+' : ''}${event.key.length === 1 ? event.key.toLowerCase() : event.key}`;
+  const work = {
+    v: actions.select, c: actions.razor, s: actions.snap,
+    ' ': actions.play,
+    'Ctrl+k': () => cutAtPlayhead(shiftKey),
+    'Ctrl+z': shiftKey ? redo : undo, 'Ctrl+y': redo, 'Ctrl+s': () => save(false),
+    'Ctrl+a': () => { selected = edit.clips.map(({ id }) => id); show(); },
+    Delete: () => erase(shiftKey), Backspace: () => erase(shiftKey),
+    Escape: () => { selected = []; show(); },
+    Home: () => seek(0), End: () => seek(duration(edit.clips)),
+    ArrowLeft: () => seek(now() - (shiftKey ? 0.5 : 0.05)), ArrowRight: () => seek(now() + (shiftKey ? 0.5 : 0.05)),
+    ArrowUp: () => seek(Math.max(0, ...snapPoints().filter((time) => time < now() - 0.001))),
+    ArrowDown: () => seek(Math.min(...snapPoints().filter((time) => time > now() + 0.001), duration(edit.clips))),
+    '=': () => setZoom(zoom * 1.4), '+': () => setZoom(zoom * 1.4), '-': () => setZoom(zoom / 1.4), '\\': fit,
+  }[key];
+  if (!work) return;
+  event.preventDefault();
+  work();
+  draw();
+}, true);
+
+// ---- Opening and saving ----
+
+async function save(asNew) {
+  const { clips, lanes } = edit;
+  if (!clips.length) return;
+  try {
+    // The board may have renamed it or turned its knob since this window opened.
+    const { sounds } = await app.run('state');
+    const latest = sounds.find(({ id }) => id === soundId);
+    if (asNew) await app.run('save-sound', { ...latest, id: crypto.randomUUID(), name: `${latest.name.slice(0, 75)} copy`, keys: '', clips, lanes }, sounds.indexOf(latest) + 1);
+    else await app.run('save-sound', { ...latest, clips, lanes });
+    saved = edit;
+    window.close();
+  } catch (error) {
+    showProblem(`Not saved: ${error.message}`);
+  }
+}
+
+window.addEventListener('beforeunload', (event) => { if (JSON.stringify(edit) !== JSON.stringify(saved)) event.preventDefault(); });
+
+function useState(state) {
+  sound = state.sounds.find(({ id }) => id === soundId) ?? sound;
+  document.title = `${sound.name} - InPerson8`;
+  el('title').textContent = sound.name;
+}
+
+async function open() {
+  const state = await app.run('state');
+  useState(state);
+  app.on('state', useState);
+  const { ears } = pickDevices(await navigator.mediaDevices.enumerateDevices(), state);
+  if (ears) await speakers.setSinkId(ears.deviceId).catch(() => {}); // else it stays on the Windows default
+  edit = saved = { lanes: sound.lanes, clips: sound.clips };
+  try {
+    for (const [file, buffer] of await loadFiles(sound.clips)) keep(file, buffer);
+  } catch {
+    showProblem('A file of this sound is missing or damaged');
+    edit = saved = { ...edit, clips: edit.clips.filter(({ file }) => buffers.has(file)) };
+  }
+  show();
+  fit();
+}
+open();

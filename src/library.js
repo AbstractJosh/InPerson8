@@ -1,0 +1,101 @@
+// The user's sounds and settings: library.json, and the audio files it uses in sounds/.
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const { isShortcut, showKeys } = require('../ui/shortcut');
+
+const MAX_LANES = 8;
+const FILE = /^[0-9a-f-]{36}\.[a-z0-9]{1,5}$/;
+const DEFAULTS = { master: 0.8, pinned: true, bounds: null, mic: null, cable: null, ears: null, stopKeys: '', printedKeys: {}, keepFiles: false, sounds: [] };
+
+const number = (low, high) => (value) => Number.isFinite(value) && value >= low && value <= high;
+const isText = (longest) => (value) => typeof value === 'string' && value.length <= longest;
+const isKeys = (value) => value === '' || isShortcut(value);
+const isDevice = (value) => value === null || (isText(300)(value?.id) && isText(300)(value?.label));
+const SETTINGS = {
+  master: number(0, 1),
+  pinned: (value) => typeof value === 'boolean',
+  bounds: (value) => ['x', 'y', 'width', 'height'].every((side) => Number.isInteger(value?.[side])),
+  mic: isDevice, cable: isDevice, ears: isDevice,
+  stopKeys: isKeys,
+  printedKeys: (value) => typeof value === 'object' && value !== null && Object.entries(value).every(([key, name]) => isShortcut(key) && isText(3)(name)),
+};
+
+const isClip = (lanes) => (clip) => isText(36)(clip?.id) && FILE.test(clip.file) && Number.isInteger(clip.lane) && number(0, lanes - 1)(clip.lane)
+  && number(0, 1e5)(clip.start) && number(0, 1e5)(clip.in) && number(0, 1e5)(clip.out) && clip.out > clip.in && number(0, 4)(clip.gain);
+const isSound = (sound) => /^[0-9a-f-]{36}$/.test(sound?.id) && isText(80)(sound.name) && sound.name.trim() !== '' && isKeys(sound.keys) && number(0, 1)(sound.volume)
+  && Number.isInteger(sound.lanes) && number(1, MAX_LANES)(sound.lanes) && Array.isArray(sound.clips) && sound.clips.every(isClip(sound.lanes));
+
+function createLibrary({ dir }) {
+  const file = path.join(dir, 'library.json');
+  const sounds = path.join(dir, 'sounds');
+  fs.mkdirSync(sounds, { recursive: true });
+
+  let library = { ...DEFAULTS };
+  if (fs.existsSync(file)) {
+    try {
+      library = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
+    } catch {
+      fs.copyFileSync(file, `${file}.damaged`);
+      library.keepFiles = true; // the damaged library may still need them
+      save();
+    }
+  }
+  if (!library.keepFiles) {
+    const used = new Set(library.sounds.flatMap(({ clips }) => clips.map((clip) => clip.file)));
+    for (const name of fs.readdirSync(sounds)) if (!used.has(name)) fs.rmSync(path.join(sounds, name));
+  }
+
+  function save() {
+    fs.writeFileSync(`${file}.new`, JSON.stringify(library, null, 2));
+    fs.renameSync(`${file}.new`, file); // a crash mid-write must not lose the sounds
+  }
+
+  function checkFree(keys, except) {
+    if (!keys) return;
+    const other = library.sounds.find((sound) => sound.keys === keys && sound.id !== except);
+    const user = other ? other.name : library.stopKeys === keys && except !== 'stop' && 'Stop all';
+    if (user) throw new Error(`${showKeys(keys, library.printedKeys)} is already used by ${user}`);
+  }
+
+  return {
+    get: () => structuredClone(library),
+
+    set(patch) {
+      for (const [name, value] of Object.entries(patch)) if (!Object.hasOwn(SETTINGS, name) || !SETTINGS[name](value)) throw new Error('That setting is not valid');
+      checkFree(patch.stopKeys, 'stop');
+      library = { ...library, ...patch };
+      save();
+    },
+
+    saveSound(sound, at = library.sounds.length) {
+      if (!isSound(sound)) throw new Error('That sound is not valid');
+      checkFree(sound.keys, sound.id);
+      const { id, name, keys, volume, lanes, clips } = sound;
+      const clean = { id, name: name.trim(), keys, volume, lanes, clips };
+      const known = library.sounds.some((other) => other.id === id);
+      library.sounds = known ? library.sounds.map((other) => (other.id === id ? clean : other)) : library.sounds.toSpliced(at, 0, clean);
+      save();
+    },
+
+    // Its files stay until the next start, so that this can be undone.
+    removeSound(id) {
+      library.sounds = library.sounds.filter((sound) => sound.id !== id);
+      save();
+    },
+
+    store(bytes, type) {
+      const name = `${crypto.randomUUID()}.${type}`;
+      if (!FILE.test(name) || !(bytes instanceof Uint8Array)) throw new Error('That file cannot be added');
+      fs.writeFileSync(path.join(sounds, name), bytes);
+      return name;
+    },
+
+    read(name) {
+      if (!FILE.test(name)) throw new Error('No such sound file');
+      return fs.readFileSync(path.join(sounds, name));
+    },
+  };
+}
+
+module.exports = { createLibrary };

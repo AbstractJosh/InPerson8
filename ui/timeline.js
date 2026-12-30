@@ -1,0 +1,114 @@
+// The rules of the timeline, without anything on screen. All times are in seconds.
+// A clip plays its file from `in` to `out`, beginning at `start`. Clips in one lane never overlap.
+const SHORTEST = 0.01;
+const NEAR = 1e-6; // times closer than this are the same
+
+const end = (clip) => clip.start + clip.out - clip.in;
+const duration = (clips) => Math.max(0, ...clips.map(end));
+
+// What is left of a clip after `time`, and before it.
+const after = (clip, time) => ({ ...clip, id: crypto.randomUUID(), start: time, in: clip.in + time - clip.start });
+const before = (clip, time) => ({ ...clip, out: clip.in + time - clip.start });
+
+// Splits what is under `time`, in one lane or in all.
+function cut(clips, time, lane = null) {
+  return clips.flatMap((clip) => (
+    (lane === null || clip.lane === lane) && time > clip.start + NEAR && time < end(clip) - NEAR ? [before(clip, time), after(clip, time)] : [clip]
+  ));
+}
+
+// Puts clips on the timeline. They cover what was there or, when inserted, push it back.
+function drop(rest, placed, insert = false) {
+  if (insert && placed.length) {
+    const from = Math.min(...placed.map(({ start }) => start));
+    const length = duration(placed) - from;
+    const lanes = placed.map(({ lane }) => lane);
+    rest = rest
+      .flatMap((clip) => (lanes.includes(clip.lane) ? cut([clip], from) : [clip]))
+      .map((clip) => (lanes.includes(clip.lane) && clip.start >= from - NEAR ? { ...clip, start: clip.start + length } : clip));
+  }
+  for (const over of placed) {
+    rest = rest.flatMap((clip) => {
+      if (clip.lane !== over.lane || clip.start >= end(over) - NEAR || end(clip) <= over.start + NEAR) return [clip];
+      return [
+        ...(clip.start < over.start - NEAR ? [before(clip, over.start)] : []),
+        ...(end(clip) > end(over) + NEAR ? [after(clip, end(over))] : []),
+      ];
+    });
+  }
+  return [...rest, ...placed];
+}
+
+const between = (value, low, high) => Math.min(Math.max(value, low), high);
+
+function move(clips, ids, seconds, lanesDown, lanes, insert = false) {
+  const moving = clips.filter(({ id }) => ids.includes(id));
+  if (!moving.length) return clips;
+  const time = Math.max(seconds, -Math.min(...moving.map(({ start }) => start)));
+  const laneNumbers = moving.map(({ lane }) => lane);
+  const down = between(lanesDown, -Math.min(...laneNumbers), lanes - 1 - Math.max(...laneNumbers));
+  return drop(clips.filter(({ id }) => !ids.includes(id)), moving.map((clip) => ({ ...clip, start: clip.start + time, lane: clip.lane + down })), insert);
+}
+
+// Drags one edge ('in' or 'out') of a clip to `time`.
+function trim(clips, id, edge, time, fileLength) {
+  const clip = clips.find((other) => other.id === id);
+  const neighbours = clips.filter((other) => other !== clip && other.lane === clip.lane);
+  if (edge === 'in') {
+    const free = Math.max(0, clip.start - clip.in, ...neighbours.filter((other) => end(other) <= clip.start + NEAR).map(end));
+    const start = between(time, free, end(clip) - SHORTEST);
+    return clips.map((other) => (other === clip ? { ...clip, start, in: clip.in + start - clip.start } : other));
+  }
+  const free = Math.min(clip.start + fileLength - clip.in, ...neighbours.filter(({ start }) => start >= end(clip) - NEAR).map(({ start }) => start));
+  return clips.map((other) => (other === clip ? before(clip, between(time, clip.start + SHORTEST, free)) : other));
+}
+
+function remove(clips, ids, ripple = false) {
+  const gone = clips.filter(({ id }) => ids.includes(id));
+  const rest = clips.filter(({ id }) => !ids.includes(id));
+  if (!ripple) return rest;
+  return rest.map((clip) => {
+    const closed = gone.filter(({ lane, start }) => lane === clip.lane && start < clip.start);
+    return { ...clip, start: clip.start - closed.reduce((sum, other) => sum + other.out - other.in, 0) };
+  });
+}
+
+const removeLane = (clips, lane) => clips.filter((clip) => clip.lane !== lane).map((clip) => (clip.lane > lane ? { ...clip, lane: clip.lane - 1 } : clip));
+
+function snap(time, points, reach) {
+  const nearest = points.reduce((best, point) => (Math.abs(point - time) < Math.abs(best - time) ? point : best), Infinity);
+  return Math.abs(nearest - time) <= reach ? nearest : time;
+}
+
+// How far to move clips that would move by `by`, so that whichever of their ends is nearest to a point lands on it.
+function snapMove(ends, by, points, reach) {
+  const nudges = ends.flatMap((time) => points.map((point) => point - time - by)).filter((nudge) => Math.abs(nudge) <= reach);
+  return by + nudges.reduce((best, nudge) => (Math.abs(nudge) < Math.abs(best) ? nudge : best), nudges[0] ?? 0);
+}
+
+// What to start, and when, to hear the timeline from `from` on.
+function plan(clips, from) {
+  return clips.filter((clip) => end(clip) > from + NEAR).map((clip) => {
+    const skipped = Math.max(0, from - clip.start);
+    return { clip, delay: Math.max(0, clip.start - from), offset: clip.in + skipped, length: clip.out - clip.in - skipped };
+  });
+}
+
+// Plays the timeline into `output`. Returns what was started, so that it can be stopped.
+function schedule(context, output, clips, buffers, from = 0, when = 0) {
+  return plan(clips, from).map(({ clip, delay, offset, length }) => {
+    const source = new AudioBufferSourceNode(context, { buffer: buffers.get(clip.file) });
+    source.connect(new GainNode(context, { gain: clip.gain })).connect(output);
+    source.start(when + delay, offset, length);
+    return source;
+  });
+}
+
+// The timeline as one piece of sound.
+function render(clips, buffers, sampleRate = 48000) {
+  const context = new OfflineAudioContext(2, Math.max(1, Math.ceil(duration(clips) * sampleRate)), sampleRate);
+  schedule(context, context.destination, clips, buffers);
+  return context.startRendering();
+}
+
+if (typeof module !== 'undefined') module.exports = { cut, drop, duration, end, move, plan, remove, removeLane, snap, snapMove, trim };

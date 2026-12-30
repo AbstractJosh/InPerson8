@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src blob:">
+  <title>InPerson8</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="editor">
+  <header><img src="mark.svg" alt="" width="28" height="24"><span id="title" class="name"></span></header>
+  <div class="tools" role="toolbar" aria-label="Editing">
+    <button id="select" class="icon" type="button" aria-label="Select" title="Select and move (V)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3l12 10h-6.5l-3 6.5z"/></svg></button>
+    <button id="razor" class="icon" type="button" aria-label="Razor" title="Cut where you click (C). Hold Shift to cut every lane"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l9-5 7 12-9 5zM9 10.5l4 7M12 2v0"/></svg></button>
+    <button id="snap" class="icon" type="button" aria-label="Snap" title="Snap to cuts and the playhead (S)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4zM5 8h4M15 8h4"/></svg></button>
+    <span class="gap"></span>
+    <button id="undo" class="icon" type="button" aria-label="Undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>
+    <button id="redo" class="icon" type="button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5l4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg></button>
+    <button id="delete" class="icon" type="button" aria-label="Delete" title="Delete (Del). Hold Shift to close the gap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></svg></button>
+    <span class="gap"></span>
+    <button id="add" type="button">Add audio</button>
+    <button id="add-lane" type="button">Add lane</button>
+    <div id="clip-volume" class="clip-volume off"><span>Clip volume</span></div>
+  </div>
+  <p id="problem" class="problem" role="alert" hidden></p>
+  <main class="timeline" data-lanes="1">
+    <div id="heads" class="lane-heads"></div>
+    <div id="scroller" class="scroller">
+      <div id="content" class="content"><canvas id="drawing" aria-hidden="true"></canvas><p id="empty" hidden>Drop audio here, or press Add audio</p></div>
+    </div>
+  </main>
+  <footer>
+    <button id="play" class="icon" type="button" aria-label="Play" title="Play (Space). Only you hear it"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+    <span id="time"></span>
+    <label class="zoom" title="Zoom (Ctrl+scroll, - and =)"><span class="hidden">Zoom</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20"/></svg><input id="zoom" type="range" min="0" max="1" step="0.001"></label>
+    <button id="save-new" type="button">Save as new sound</button>
+    <button id="save" class="primary" type="button">Save</button>
+  </footer>
+  <input id="files" type="file" accept="audio/*,video/mp4,video/webm,.flac,.opus,.m4a,.mkv,.mov" multiple hidden>
+  <script src="shortcut.js"></script>
+  <script src="devices.js"></script>
+  <script src="timeline.js"></script>
+  <script src="files.js"></script>
+  <script src="knob.js"></script>
+  <script src="editor.js"></script>
+</body>
+</html>
