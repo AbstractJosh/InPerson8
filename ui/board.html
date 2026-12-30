@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src blob:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://i.ytimg.com; font-src 'self'; media-src blob: https://*.googlevideo.com">
   <title>InPerson8</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -42,6 +42,7 @@
       <div id="choices" hidden>
         <button id="from-file" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>From file</button>
         <button id="from-recording" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle class="dot" cx="12" cy="12" r="4"/></svg>From recording</button>
+        <button id="from-youtube" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="4"/><path class="dot" d="M10 9l5 3-5 3z"/></svg>From YouTube</button>
       </div>
       <div id="take" hidden>
         <p role="status"></p><span role="timer"></span>
@@ -79,6 +80,27 @@
       <button id="save-new" type="button">Save as new sound</button>
       <button id="save" class="primary" type="button">Save</button>
     </footer>
+  </main>
+
+  <main id="youtube">
+    <div id="tools" hidden>
+      <h2>Get sounds from YouTube</h2>
+      <p class="note">InPerson8 uses yt-dlp, a free program, to find videos and their sound. It is not part of InPerson8, so it has to be downloaded once. That is 26 MB.</p>
+      <button id="get-tools" class="primary" type="button">Download</button>
+    </div>
+    <form id="find" role="search" hidden>
+      <input id="wanted" type="text" maxlength="300" aria-label="Search YouTube" placeholder="Search YouTube, or paste a link" autocomplete="off" spellcheck="false">
+      <button class="primary">Search</button>
+    </form>
+    <p id="finding" class="note" role="status"></p>
+    <ul id="found"></ul>
+    <!-- Moves to the video that the user listens to -->
+    <div id="player" hidden>
+      <button id="hear" class="icon" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg></button>
+      <input id="place" type="range" min="0" step="1" aria-label="Place in the video" title="The arrow keys move one second">
+      <span id="heard"></span>
+      <button id="drop-pin" class="primary" type="button" title="Add 30 seconds before and after this moment, and open them in the timeline">Pin</button>
+    </div>
   </main>
 
   <main id="settings">
@@ -123,6 +145,15 @@
   </dialog>
 
   <input id="files" type="file" accept="audio/*,video/mp4,video/webm,.flac,.opus,.m4a,.mkv,.mov" multiple hidden>
+  <template id="video">
+    <li class="video">
+      <img alt="" width="96" height="54">
+      <div><p class="title"></p><p class="note"></p></div>
+      <time></time>
+      <button class="add" type="button" hidden></button>
+      <button class="listen" type="button"></button>
+    </li>
+  </template>
   <template id="panel">
     <article class="panel">
       <button class="play" type="button"></button>
@@ -147,6 +178,7 @@
   <script src="mixer.js"></script>
   <script src="recorder.js"></script>
   <script src="editor.js"></script>
+  <script src="youtube.js"></script>
   <script src="board.js"></script>
 </body>
 </html>

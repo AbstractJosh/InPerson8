@@ -1,6 +1,7 @@
 // Plays sounds to two places at once: the user's own speakers, and the virtual mic that other people hear.
 // The user's voice goes to the virtual mic only.
 const loudness = (volume) => volume ** 2; // ears hear steps in volume this way
+const NEW_VOLUME = 0.3; // of a new sound, and where a double-click puts its knob
 
 // The voice as it is: what Windows and Chromium do to clean it up would remove sounds, too.
 const openMic = (deviceId) => navigator.mediaDevices.getUserMedia({

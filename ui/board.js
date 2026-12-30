@@ -2,7 +2,7 @@
 const BARS = 40;
 
 let state = null;
-let view = 'board'; // or 'settings' or 'editor'
+let view = 'board'; // or 'settings', 'editor' or 'youtube'
 let devices = null;
 const panels = new Map(); // sound id -> { root, knob, clips, buffer, bars, broken }
 const mixer = createMixer({ onChange: showPlaying });
@@ -84,7 +84,7 @@ function createPanel(id) {
   const root = el('panel').content.firstElementChild.cloneNode(true);
   const find = (selector) => root.querySelector(selector);
   const knob = createKnob({
-    label: '', value: 0.8, reset: 0.8,
+    label: '', value: NEW_VOLUME, reset: NEW_VOLUME,
     onInput: (volume) => mixer.setVolume(id, volume),
     onChange: (volume) => run('save-sound', { ...soundOf(id), volume }),
   });
@@ -241,6 +241,10 @@ el('from-file').addEventListener('click', () => {
   showAdd('plus');
   el('files').click();
 });
+el('from-youtube').addEventListener('click', () => {
+  showAdd('plus');
+  openYoutube();
+});
 document.addEventListener('pointerdown', (event) => { if (!el('choices').hidden && !el('choices').contains(event.target)) showAdd('plus'); });
 document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !el('choices').hidden) showAdd('plus'); });
 
@@ -251,7 +255,7 @@ async function addFiles(files) {
   for (const file of files) {
     try {
       const added = await importFile(file);
-      await app.run('save-sound', { id: crypto.randomUUID(), name: added.name, keys: '', volume: 0.8, lanes: 1, clips: [wholeFile(added)] });
+      await app.run('save-sound', { id: crypto.randomUUID(), name: added.name, keys: '', volume: NEW_VOLUME, lanes: 1, clips: [wholeFile(added)] });
     } catch (error) {
       problems.push(error.message);
     }
@@ -297,7 +301,7 @@ function showTake() {
 }
 
 // An update waits for this.
-const tellBusy = () => app.send('busy', Boolean(take || editing || (devices?.listenOn && devices.mic)));
+const tellBusy = () => app.send('busy', Boolean(take || editing || fetching || (devices?.listenOn && devices.mic)));
 
 async function startTake() {
   if (take) return;
@@ -429,7 +433,7 @@ async function showDevices() {
   el('mic-state').classList.toggle('bad', distorted);
   tellBusy();
   // The microphone stays closed until something can listen to the virtual one.
-  speakers.setSinkId(ears?.deviceId ?? '').catch(() => {}); // else the timeline stays on the last ones
+  for (const output of [speakers, preview]) output.setSinkId(ears?.deviceId ?? '').catch(() => {}); // else the timeline and YouTube stay on the last ones
   await mixer.setDevices({ ears, mic, cable: listenOn && cable }).catch((error) => showProblem(`Windows did not open a sound device: ${error.message}`));
 }
 
@@ -484,7 +488,7 @@ function show(next) {
   document.body.dataset.view = view;
   el('pin').ariaPressed = state.pinned;
   masterKnob.set(state.master);
-  mixer.setMaster(state.master);
+  setMaster(state.master);
   showPanels();
   showUpdate();
   showKeysOn(el('stop-keys'), el('stop-keys'), state.stopKeys);
@@ -496,6 +500,7 @@ function show(next) {
 function go(to) {
   view = to;
   if (take) take.stop(); // it could not be seen any more
+  hush();
   showProblem();
   tellKeyboard();
   tellBusy();
@@ -512,7 +517,11 @@ el('pin').addEventListener('click', () => run('set', { pinned: !state.pinned }))
 el('minimize').addEventListener('click', () => app.send('minimize'));
 el('close').addEventListener('click', () => app.send('close'));
 el('stop-all').addEventListener('click', () => mixer.stopAll());
-const masterKnob = createKnob({ label: 'Master volume', value: 0.8, reset: 0.8, onInput: (master) => mixer.setMaster(master), onChange: (master) => run('set', { master }) });
+function setMaster(master) {
+  mixer.setMaster(master);
+  preview.volume = loudness(master) * loudness(NEW_VOLUME); // as loud as the sound will be on the board
+}
+const masterKnob = createKnob({ label: 'Master volume', value: 0.8, reset: 0.8, onInput: setMaster, onChange: (master) => run('set', { master }) });
 document.querySelector('.master').append(masterKnob);
 
 app.on('press', press);

@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-const ACTIONS = ['state', 'set', 'save-sound', 'remove-sound', 'store', 'read', 'recording-keys', 'update'];
+const ACTIONS = ['state', 'set', 'save-sound', 'remove-sound', 'store', 'read', 'recording-keys', 'update', 'youtube-ready', 'youtube-tools', 'youtube-search', 'youtube-listen', 'youtube-part'];
 const SIGNALS = ['keyboard', 'busy', 'minimize', 'close', 'open'];
 
 contextBridge.exposeInMainWorld('app', {

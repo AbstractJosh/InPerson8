@@ -3,6 +3,7 @@ const { app, BrowserWindow, globalShortcut, ipcMain, nativeTheme, screen, sessio
 const { autoUpdater } = require('electron-updater');
 const { createLibrary } = require('./library');
 const { createUpdates } = require('./updates');
+const { createYoutube } = require('./youtube');
 
 const UI = path.join(__dirname, '..', 'ui');
 // The only things outside the app that its windows may open.
@@ -19,6 +20,7 @@ let busy = false; // the board records, edits, or passes on the user's voice
 const tell = (name, value) => BrowserWindow.getAllWindows().forEach((win) => win.webContents.send(`event:${name}`, value));
 // An update restarts the app, so it must not cut off the user's voice or lose an edit.
 const updates = createUpdates({ updater: autoUpdater, busy: () => busy, onChange: () => tell('update', updates.state()) });
+const youtube = createYoutube({ dir: path.join(app.getPath('userData'), 'tools') });
 const state = () => ({ ...library.get(), deadKeys, update: updates.state() });
 const broadcast = () => tell('state', state());
 
@@ -113,6 +115,11 @@ handle('read', (file) => library.read(file));
 // While the user presses new keys, the old ones must reach the window instead of playing something.
 handle('recording-keys', (on) => (on ? globalShortcut.unregisterAll() : registerShortcuts()));
 handle('update', () => { updates.install(); });
+handle('youtube-ready', () => youtube.ready());
+handle('youtube-tools', () => youtube.getTools((percent) => tell('youtube-tools', percent)));
+handle('youtube-search', (text) => youtube.search(text));
+handle('youtube-listen', (id, attempt) => youtube.listen(id, attempt));
+handle('youtube-part', (id, pin) => youtube.part(id, pin));
 handleChange('set', (patch) => {
   library.set(patch);
   if ('pinned' in patch) pin();
@@ -150,5 +157,8 @@ app.on('second-instance', () => {
   board?.restore();
   board?.show();
 });
-app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+  youtube.stop();
+});
 app.on('window-all-closed', () => app.quit());

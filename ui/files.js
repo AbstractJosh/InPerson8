@@ -21,8 +21,8 @@ function minutesIn(file) {
 }
 
 // Adds one of the user's files to the library.
-async function importFile(file) {
-  if (await minutesIn(file) > LONGEST_MINUTES) throw new Error(`${file.name} is longer than ${LONGEST_MINUTES} minutes`);
+async function importFile(file, minutes = minutesIn(file)) {
+  if (await minutes > LONGEST_MINUTES) throw new Error(`${file.name} is longer than ${LONGEST_MINUTES} minutes`);
   const bytes = await file.arrayBuffer();
   const stored = new Uint8Array(bytes.slice(0)); // decoding takes the original away
   let buffer;

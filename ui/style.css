@@ -67,7 +67,7 @@ header button:not(.icon) { height: 28px; margin-right: 4px; padding: 0 12px; bor
 .board { border: 1px solid rgb(244 242 238 / 16%); }
 .board main { display: none; flex: 1; min-height: 0; }
 .board > .problem { padding: 0 16px 8px; }
-.board:not([data-view="settings"], [data-view="editor"]) #back, .board:is([data-view="settings"], [data-view="editor"]) #to-settings, .board[data-view="editor"] header .name, .board:not([data-view="editor"]) #title, .board:not([data-view="board"]) > footer { display: none; }
+.board:is([data-view="board"], [data-view="loading"]) #back, .board:not([data-view="board"], [data-view="loading"]) #to-settings, .board[data-view="editor"] header .name, .board:not([data-view="editor"]) #title, .board:not([data-view="board"], [data-view="youtube"]) > footer, [data-view="youtube"] > footer > :not(.master) { display: none; }
 #pin { margin-left: auto; }
 .strip { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; flex: none; margin: 0 16px 8px; padding: 8px 12px; border-radius: 8px; background: var(--card); font-size: 13px; font-variant-numeric: tabular-nums; }
 .strip p { flex: 1 0 auto; }
@@ -134,8 +134,10 @@ meter::-webkit-meter-optimum-value { border-radius: 2px; background: var(--accen
 #plus svg { width: 32px; height: 32px; }
 #plus .note { display: none; }
 #add:only-child .note { display: block; }
-#choices button { flex: 1; width: 100%; height: auto; padding: 0 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 11px 11px 0 0; background: none; color: var(--secondary); font-size: 13px; }
-#choices button + button { border-top: 1px dashed rgb(244 242 238 / 18%); border-radius: 0 0 11px 11px; }
+#choices button { flex: 1; width: 100%; height: auto; padding: 0 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 0; border-radius: 0; background: none; color: var(--secondary); font-size: 13px; }
+#choices button:first-child { border-radius: 11px 11px 0 0; }
+#choices button:last-child { border-radius: 0 0 11px 11px; }
+#choices button + button { border-top: 1px dashed rgb(244 242 238 / 18%); }
 #choices svg { width: 24px; height: 24px; }
 #choices .dot { fill: currentColor; stroke: none; }
 #take { gap: 12px; padding: 12px; font-size: 13px; }
@@ -171,6 +173,32 @@ dialog .actions button { padding: 0 12px; }
 dialog .actions button:first-child { margin-right: auto; }
 #toast { position: fixed; left: 16px; bottom: 68px; max-width: calc(100vw - 32px); display: flex; gap: 16px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); font-size: 13px; }
 #toast span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- YouTube ---- */
+[data-view="youtube"] #youtube { display: flex; flex-direction: column; }
+#youtube > :not(#found) { flex: none; margin: 0 16px; }
+#tools { max-width: 440px; padding-top: 16px; }
+#tools .note { margin: 4px 0 16px; text-wrap: pretty; }
+#get-tools { font-variant-numeric: tabular-nums; }
+#find { display: flex; gap: 8px; padding: 4px 0 12px; }
+#wanted { flex: 1; }
+#finding:empty { display: none; }
+#found { flex: 1; min-height: 0; margin: 0; padding: 0 16px 16px; overflow-y: auto; list-style: none; }
+.video { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto 80px 80px; align-items: center; gap: 0 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.video img { display: block; border-radius: 6px; background: var(--card); object-fit: cover; }
+.video p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.video .title { font-weight: 600; }
+.video time, #heard { color: var(--secondary); font: 13px/20px var(--mono); }
+.video > button { height: 32px; padding: 0; font-size: 13px; }
+.video .add { grid-column: 4; }
+.video .listen { grid-column: 5; } /* in line, also when there is no Add */
+#player { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding-top: 8px; }
+#hear { width: 36px; height: 36px; border-radius: 50%; background: var(--raised); color: var(--text); }
+#hear:disabled { color: var(--muted); }
+#hear svg { fill: currentColor; }
+#place { flex: 1; }
+#heard { min-width: 64px; text-align: right; }
+#drop-pin { width: 80px; height: 32px; padding: 0; font-size: 13px; }
 
 /* ---- Editor ---- */
 [data-view="editor"] #editor { display: flex; flex-direction: column; }

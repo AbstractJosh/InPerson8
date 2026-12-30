@@ -30,6 +30,11 @@ and while you record.
 - **Add a sound** with the **+** panel. **From file** takes MP3, WAV, OGG, Opus, FLAC, M4A, and the sound of MP4 and WebM videos, up to
   15 minutes each. InPerson8 keeps its own copy. You can also drop files on the window.
 - **From recording** records up to 30 seconds from your microphone. The recording becomes a sound like any other.
+- **From YouTube** searches YouTube, or takes a link to a video. Press **Listen** to hear a video first. Only you hear it, as loud as it
+  will be on the board. A video of up to a minute has an **Add** button, which adds all of it. In a longer one, find the part you want and
+  press **Pin**: InPerson8 adds the 30 seconds before and after it and opens them in the timeline. The first time, InPerson8 downloads
+  the two programs it needs for this, 26 MB. YouTube's terms do not allow downloading without permission, so use it for videos that you
+  may use.
 - **Volume:** drag a knob up or down, scroll on it, or double-click to put it back. The knob at the bottom is the master volume. It
   does not change your voice.
 - **The icons on a panel** set its shortcut, rename it, open it in the timeline and delete it. Press the shortcut icon twice for no
@@ -68,7 +73,8 @@ When InPerson8 starts, it looks on GitHub for a newer version and asks before in
 InPerson8 while it passes on your voice, while you record or while the timeline is open. It waits until you close the app. Version 0.1.0
 cannot do this, so install the next one by hand.
 
-That is all InPerson8 uses the internet for. Your sounds and recordings stay on your PC.
+Other than that, InPerson8 only uses the internet when you open **From YouTube**. Your searches and downloads go from your PC straight
+to YouTube, and the programs for it come from GitHub, also when they need an update. Your sounds and recordings stay on your PC.
 
 ## Run it from the source
 
@@ -80,10 +86,11 @@ npm run dist
 ```
 
 The last one makes the installer. A release needs three files from `dist`: the installer, its `.blockmap` and `latest.yml`. Without them,
-installed copies do not see the update. Sounds and settings are in `%APPDATA%\InPerson8`.
+installed copies do not see the update. Sounds, settings and the programs for YouTube are in `%APPDATA%\InPerson8`.
 
 ## Credits
 
 [Electron](https://www.electronjs.org/), [electron-updater](https://www.electron.build/), and the [Instrument Sans](https://github.com/Instrument/instrument-sans) font under the SIL
-Open Font License. The names on the welcome screen come from the
+Open Font License. [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [QuickJS-ng](https://github.com/quickjs-ng/quickjs) find the sounds on
+YouTube. They are separate programs with their own licenses, and are not part of InPerson8. The names on the welcome screen come from the
 [popular names by country dataset](https://github.com/sigpwned/popular-names-by-country-dataset), which collects them from Wikipedia. The logo was generated with ChatGPT and redrawn as SVG. InPerson8 is under the [MIT license](LICENSE).
