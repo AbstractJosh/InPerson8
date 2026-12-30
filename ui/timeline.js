@@ -6,6 +6,12 @@ const NEAR = 1e-6; // times closer than this are the same
 const end = (clip) => clip.start + clip.out - clip.in;
 const duration = (clips) => Math.max(0, ...clips.map(end));
 
+// Moves everything to the left together, until the first clip is at the start.
+function dock(clips) {
+  const first = Math.min(...clips.map(({ start }) => start));
+  return clips.map((clip) => ({ ...clip, start: clip.start - first }));
+}
+
 // What is left of a clip after `time`, and before it.
 const after = (clip, time) => ({ ...clip, id: crypto.randomUUID(), start: time, in: clip.in + time - clip.start });
 const before = (clip, time) => ({ ...clip, out: clip.in + time - clip.start });
@@ -111,4 +117,4 @@ function render(clips, buffers, sampleRate = 48000) {
   return context.startRendering();
 }
 
-if (typeof module !== 'undefined') module.exports = { cut, drop, duration, end, move, plan, remove, removeLane, snap, snapMove, trim };
+if (typeof module !== 'undefined') module.exports = { cut, dock, drop, duration, end, move, plan, remove, removeLane, snap, snapMove, trim };

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { cut, drop, duration, move, plan, remove, removeLane, snap, snapMove, trim } = require('../ui/timeline');
+const { cut, dock, drop, duration, move, plan, remove, removeLane, snap, snapMove, trim } = require('../ui/timeline');
 
 const clip = (id, start, length, more = {}) => ({ id, file: 'a.wav', lane: 0, start, in: 0, out: length, gain: 1, ...more });
 // What matters about a clip, in order of place: lane, start, in, out
@@ -10,6 +10,13 @@ test('a timeline lasts until its last clip ends', () => {
   assert.equal(duration([]), 0);
   assert.equal(duration([clip('a', 0, 5), clip('b', 3, 1)]), 5);
   assert.equal(duration([clip('a', 0, 5), clip('b', 4, 3, { lane: 1 })]), 7);
+});
+
+test('docking closes the empty space at the start, and keeps the clips where they are to each other', () => {
+  assert.deepEqual(shape(dock([clip('a', 2, 1), clip('b', 4, 1), clip('c', 2.5, 1, { lane: 1 })])), [[0, 0, 0, 1], [0, 2, 0, 1], [1, 0.5, 0, 1]]);
+  const already = [clip('a', 0, 1), clip('b', 3, 1)];
+  assert.deepEqual(dock(already), already);
+  assert.deepEqual(dock([]), []);
 });
 
 test('a cut splits the clip under it into two that play on seamlessly', () => {

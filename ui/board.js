@@ -101,14 +101,21 @@ function createPanel(id) {
   recordOn(find('.keys'), find('kbd'), () => soundOf(id)?.keys, (keys) => setKeys(id, keys));
 
   const title = find('.title');
-  find('.rename').addEventListener('click', () => {
+  const rename = () => {
+    if (renaming === id) return;
     renaming = id;
     title.readOnly = false;
     tellKeyboard();
     title.focus();
     title.select();
-  });
+  };
+  title.addEventListener('click', rename);
   title.addEventListener('keydown', (event) => {
+    if (title.readOnly) {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      return rename();
+    }
     if (event.key === 'Escape') title.value = soundOf(id).name;
     if (!['Enter', 'Escape'].includes(event.key)) return;
     event.preventDefault();
@@ -118,6 +125,7 @@ function createPanel(id) {
     if (renaming !== id) return;
     renaming = null;
     title.readOnly = true;
+    getSelection().removeAllRanges(); // else it stays highlighted, and the next click on it would not select it all
     title.scrollTop = 0;
     tellKeyboard();
     const name = title.value.replace(/\s+/g, ' ').trim();
@@ -218,7 +226,7 @@ function showPanels() {
     showKeysOn(panel.find('.keys'), panel.find('kbd'), sound.keys);
     panel.find('kbd').classList.toggle('dead', dead);
     panel.find('.keys').title = dead ? 'Another app uses this shortcut. Set a different one' : 'Set a shortcut. Press again for none';
-    for (const [part, label] of [['.play', 'Play'], ['.stop', 'Stop'], ['.keys', 'Set a shortcut for'], ['.rename', 'Rename'], ['.edit', 'Edit'], ['.delete', 'Delete']]) panel.find(part).ariaLabel = `${label} ${sound.name}`;
+    for (const [part, label] of [['.play', 'Play'], ['.stop', 'Stop'], ['.keys', 'Set a shortcut for'], ['.edit', 'Edit'], ['.delete', 'Delete']]) panel.find(part).ariaLabel = `${label} ${sound.name}`;
     panel.knob.set(sound.volume, `Volume of ${sound.name}`);
     loadSound(panel, sound);
   });

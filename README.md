@@ -37,8 +37,9 @@ and while you record.
   may use.
 - **Volume:** drag a knob up or down, scroll on it, or double-click to put it back. The knob at the bottom is the master volume. It
   does not change your voice.
-- **The icons on a panel** set its shortcut, rename it, open it in the timeline and delete it. Press the shortcut icon twice for no
-  shortcut. Shortcuts work in every app. A key on its own, such as F6, stops working elsewhere while InPerson8 is open.
+- **Click a name** to rename the sound.
+- **The icons on a panel** set its shortcut, open it in the timeline and delete it. Press the shortcut icon twice for no shortcut.
+  Shortcuts work in every app. A key on its own, such as F6, stops working elsewhere while InPerson8 is open.
 - **The pin** keeps the board on top. While it is on, clicking the board does not take the keyboard away from your game.
   A game in exclusive full screen still covers it, so use borderless or windowed mode.
 
@@ -64,7 +65,7 @@ hear the editor.
 
 Drag a clip to move it and its ends to trim it. Dropping it on another clip covers that part. Hold Ctrl to push the other clip back
 instead. The knob at the top right sets the volume of the selected clips. Click the name at the top left to rename the sound. The arrow
-next to it goes back to the board, and asks first if something is not saved.
+next to it goes back to the board, and asks first if something is not saved. Saving removes the empty space before the first clip.
 
 ## Updates
 

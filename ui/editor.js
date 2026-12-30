@@ -511,7 +511,8 @@ function closeEditor() {
 
 let saving = false;
 async function save(asNew) {
-  const { clips, lanes } = edit;
+  const { lanes } = edit;
+  const clips = dock(edit.clips); // a sound must not start with silence that the edit left behind
   if (!clips.length || saving) return;
   saving = true;
   try {
