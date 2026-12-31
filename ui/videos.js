@@ -1,7 +1,5 @@
 // The video board. A video is a sound with a place in the picture, so its panel, its shortcut and its sound are those of any sound.
 // The rest of the window, with `panels`, `mixer` and `soundOf`, is in board.js.
-const LATE = 0.1; // seconds that the picture may be away from the sound. Up to there it plays a little faster or slower to get back
-const PATIENCE = 500; // milliseconds that the sound waits for the picture
 
 const camera = createCamera({
   canvas: el('picture'),
@@ -40,58 +38,26 @@ el('on-camera').addEventListener('change', () => {
   tellBusy();
 });
 
-// The sound goes through the mixer, so this has none.
-function createFilm() {
-  const film = document.createElement('video');
-  film.muted = true;
-  film.preload = 'auto';
-  film.crossOrigin = 'anonymous'; // else the pixels cannot be read
-  return film;
-}
-const film = createFilm();
-const addressOf = ({ file }) => `library://files/${file}`;
-
 // ---- Playing ----
 
+const reel = createReel();
 let shown = null; // the id of the video in the picture
 let presses = 0; // so that a video that takes long to open cannot come after a newer one
 
-// Waits until a film shows the moment `time`, and tells whether it does. `seeked` is no help: it can come before there is a picture.
-// `enough` is how much has to be there: 2 for that moment, 3 to play on from it.
-async function cue(film, address, time, enough, patience) {
-  if (film.src !== address || film.error) film.src = address;
-  film.currentTime = time;
-  const until = performance.now() + patience;
-  const isThere = () => film.readyState >= enough && !film.seeking;
-  while (!isThere() && !film.error && performance.now() < until) await new Promise((resolve) => { setTimeout(resolve, 5); });
-  return isThere();
-}
-
-// ponytail: plays the first clip only, which is all that a video has until the timeline can cut one.
 async function playVideo(id) {
   const press = ++presses;
   const again = shown === id;
   if (shown) mixer.stop(shown);
   if (again && soundOf(id).loop) return; // the way to stop it with its shortcut
-  const { clips: [{ picture, in: from }] } = soundOf(id);
-  const start = from + picture.shift;
-  film.pause();
-  await cue(film, addressOf(picture), start, 3, PATIENCE);
+  await reel.open(soundOf(id).clips);
   const [video, { buffer } = {}] = [soundOf(id), panels.get(id)];
   if (press !== presses || !video || !buffer) return;
   shown = id;
   mixer.play(id, buffer, video.volume, video.loop);
-  film.loop = Boolean(video.loop);
-  film.play().catch(() => {}); // the sound plays anyway
-  camera.show(film, () => {
-    let behind = start + mixer.progress(id) * buffer.duration - film.currentTime;
-    if (film.loop) behind -= Math.round(behind / buffer.duration) * buffer.duration; // one of the two has begun again already
-    if (!film.seeking && !film.ended) {
-      if (Math.abs(behind) > LATE) film.currentTime += behind;
-      else film.playbackRate = 1 + behind * 2;
-    }
-    const { place, cutOut: isCut } = soundOf(id);
-    return { place: placed?.id === id ? placed.place : place, backdrop: isCut && panels.get(id).backdrop };
+  camera.show(() => {
+    const { place, cutOut: isCut, loop } = soundOf(id);
+    const { film, file } = reel.at(mixer.progress(id) * buffer.duration, { loop }) ?? {};
+    return { element: film, place: placed?.id === id ? placed.place : place, backdrop: isCut && panels.get(id).backdrops.get(file) };
   });
 }
 
@@ -99,14 +65,13 @@ async function playVideo(id) {
 function hideVideo(id) {
   if (shown !== id) return;
   shown = null;
-  film.pause();
+  reel.rest();
   camera.clear();
 }
 
 function toggleLoop(id) {
   const loop = !soundOf(id).loop;
   mixer.setLoop(id, loop);
-  if (shown === id) film.loop = loop;
   run('save-sound', { ...soundOf(id), loop });
 }
 
@@ -117,16 +82,36 @@ function stopEverything() {
 
 // ---- Adding ----
 
+// What makes a video of a sound: in the center, and without its background when that is a green screen.
+const newPlace = async (clip) => ({ place: CENTER, cutOut: Boolean(withoutGreen(await stillOf(shotsOf([clip])[0]))?.sure) });
+
 const addVideos = (files) => addEach(files, el('add-video'), async (file) => {
   const { name, clip, silent } = await importVideo(file);
-  const isGreen = Boolean(withoutGreen(await stillOf(clip))?.sure);
-  const id = crypto.randomUUID();
-  await app.run('save-sound', { id, name, keys: '', volume: NEW_VOLUME, lanes: 1, clips: [clip], place: CENTER, cutOut: isGreen });
-  if (isGreen) showToast(`Removed the green background of ${name}`, 'Undo', () => toggleCutOut(id));
+  const video = { id: crypto.randomUUID(), name, keys: '', volume: NEW_VOLUME, lanes: 1, clips: [clip], ...await newPlace(clip) };
+  await app.run('save-sound', video);
+  if (video.cutOut) showToast(`Removed the green background of ${name}`, 'Undo', () => toggleCutOut(video.id));
   return silent && `${file.name} has no sound that InPerson8 can read, so it plays without`;
 });
 
-el('add-video').addEventListener('click', () => el('video-files').click());
+// Either the plus, or the question where the video comes from.
+function showSources(on) {
+  el('plus-video').hidden = on;
+  el('video-choices').hidden = !on;
+}
+el('plus-video').addEventListener('click', () => {
+  showSources(true);
+  el('video-from-file').focus();
+});
+el('video-from-file').addEventListener('click', () => {
+  showSources(false);
+  el('video-files').click();
+});
+el('video-from-youtube').addEventListener('click', () => {
+  showSources(false);
+  openYoutube();
+});
+document.addEventListener('pointerdown', (event) => { if (!el('video-choices').contains(event.target)) showSources(false); });
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape') showSources(false); });
 el('video-files').addEventListener('change', () => {
   const files = [...el('video-files').files];
   el('video-files').value = '';
@@ -135,11 +120,11 @@ el('video-files').addEventListener('change', () => {
 
 // ---- Stills ----
 
-// One moment of a video, for its panel. Not the very first, which is often black.
-async function stillOf({ picture, in: from, out }) {
+// One moment of a shot, for a panel. Not the very first, which is often black.
+async function stillOf({ file, at, from, to }) {
   const opened = createFilm();
   try {
-    if (!await cue(opened, addressOf(picture), from + picture.shift + Math.min(1, (out - from) / 10), 2, 10000)) throw new Error('There is no picture');
+    if (!await cue(opened, addressOf(file), at + Math.min(1, (to - from) / 10), 2, 10000)) throw new Error('There is no picture');
     return await createImageBitmap(opened);
   } finally {
     opened.removeAttribute('src');
@@ -159,6 +144,15 @@ function withoutGreen(still) {
   cutOut(picture.data, backdrop.color);
   context.putImageData(picture, 0, 0);
   return { cut, backdrop: backdrop.color, sure: backdrop.sure };
+}
+
+// What a panel needs of its pictures: a still of the first shot, and the green of every file that has a background like that.
+async function lookAt(clips) {
+  const shots = shotsOf(clips);
+  const firsts = shots.filter((shot) => shots.find(({ file }) => file === shot.file) === shot);
+  const stills = await Promise.all(firsts.map(stillOf));
+  const found = stills.map(withoutGreen);
+  return { still: stills[0], cut: found[0]?.cut, backdrops: new Map(firsts.flatMap(({ file }, i) => (found[i] ? [[file, found[i].backdrop]] : []))) };
 }
 
 // What a panel shows of its video.

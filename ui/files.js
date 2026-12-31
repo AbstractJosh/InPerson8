@@ -29,8 +29,8 @@ function namesIn(file, other) {
   return { name: name.trim().slice(0, 80) || 'Sound', type: /^[a-z0-9]{1,5}$/i.test(type) ? type.toLowerCase() : other };
 }
 
-// Adds one of the user's files to the library.
-async function importFile(file, minutes = minutesIn(file)) {
+// Adds one of the user's files to the library, `ofVideo` when a video uses it.
+async function importFile(file, minutes = minutesIn(file), ofVideo = false) {
   checkLength(file.name, await minutes);
   const bytes = await file.arrayBuffer();
   const stored = new Uint8Array(bytes.slice(0)); // decoding takes the original away
@@ -41,7 +41,7 @@ async function importFile(file, minutes = minutesIn(file)) {
     throw new Error(`${file.name} has no sound that InPerson8 can read`);
   }
   const { name, type } = namesIn(file, 'audio');
-  return { name, file: await app.run('store', stored, type), buffer };
+  return { name, file: await app.run('store', stored, type, ofVideo), buffer };
 }
 
 // A sound as a WAV of 16 bits, with silence after it when `length` samples are more than it has.

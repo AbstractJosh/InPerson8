@@ -1,14 +1,17 @@
-// Finding a sound on YouTube. `el`, `clock` and `seek` are in editor.js, the rest of the window is in board.js.
+// Finding sounds and videos on YouTube. What is added goes to the board that the user came from. `el`, `clock` and `seek` are in editor.js, the rest of the window is in board.js.
 const SHORT = 60; // seconds. Longer videos need a pin
 const ATTEMPTS = 3; // to get an address that plays: one, a new one, and one that is found more thoroughly
 
 // Only the user hears it, like the timeline. It never goes to the virtual mic.
 const preview = new Audio();
+const scene = el('watch'); // its picture, which YouTube has apart from it
 const player = el('player');
 let looking = 0; // counts searches, so that a slow one cannot replace the results of a newer one
 let fetching = 0; // downloads that an update of the app must wait for
 let pinning = false; // the part around the pin is on its way
 let listening = null; // { video, row, attempt } of the player
+let results = []; // of the last search
+let shownFor = null; // the board that the rows of these results add to
 
 const long = (seconds) => {
   const whole = Math.floor(seconds);
@@ -35,6 +38,7 @@ async function busyWith(work) {
 
 async function openYoutube() {
   go('youtube');
+  if (shownFor !== tab) showResults();
   const ready = await run('youtube-ready');
   el('tools').hidden = ready !== false;
   el('find').hidden = !ready;
@@ -61,19 +65,29 @@ el('find').addEventListener('submit', async (event) => {
   const look = ++looking;
   closePlayer();
   showProblem();
-  el('found').replaceChildren();
   el('finding').textContent = 'Searching';
-  let videos = [];
+  results = [];
+  showResults();
   try {
-    videos = await app.run('youtube-search', text);
-    if (look === looking) el('finding').textContent = videos.length ? '' : 'Nothing found';
+    const videos = await app.run('youtube-search', text);
+    if (look !== looking) return;
+    el('finding').textContent = videos.length ? '' : 'Nothing found';
+    results = videos;
+    showResults();
   } catch (error) {
     if (look !== looking) return;
     el('finding').textContent = '';
     showProblem(error.message);
   }
-  if (look === looking) el('found').replaceChildren(...videos.map(createResult));
 });
+
+function showResults() {
+  closePlayer();
+  shownFor = tab;
+  el('found').replaceChildren(...results.map(createResult));
+}
+
+const toListen = () => (shownFor === 'videos' ? 'Watch' : 'Listen');
 
 function createResult(video) {
   const row = el('video').content.firstElementChild.cloneNode(true);
@@ -87,26 +101,28 @@ function createResult(video) {
   button.addEventListener('click', async () => {
     button.disabled = true;
     say(button, 'Adding', video);
-    const added = await addVideo(video, null);
+    const to = tab;
+    const added = await addVideo(video, null, to);
     button.disabled = false;
     say(button, added ? 'Add again' : 'Add', video);
-    if (added) showToast(`Added ${added.name}`, 'Go to the board', () => go('board'));
+    if (added) showToast(`Added ${added.name}${added.cutOut ? ' without its green background' : ''}`, 'Go to the board', () => go(to));
   });
-  say(row.querySelector('.listen'), 'Listen', video);
+  say(row.querySelector('.listen'), toListen(), video);
   row.querySelector('.listen').addEventListener('click', () => (listening?.row === row ? closePlayer() : listen(video, row)));
   return row;
 }
 
-// Adds the minute around the pin, or all of a short video. Brings the new sound, or nothing when that failed.
-async function addVideo(video, pin) {
+// Adds the minute around the pin, or all of a short video, to one of the boards. Brings the new sound or video, or nothing when that failed.
+async function addVideo(video, pin, to) {
+  const ofVideo = to === 'videos';
   showProblem();
   try {
     return await busyWith(async () => {
-      const part = await app.run('youtube-part', video.id, pin);
+      const part = await app.run('youtube-part', video.id, pin, ofVideo);
       // The file says that it is as long as the whole video, so its length is not looked at.
-      const added = await importFile(new File([part.bytes], `${video.title}.m4a`), 0);
-      const clip = wholeFile(added, { in: part.in, out: Math.min(part.out, added.buffer.duration) });
-      const sound = { id: crypto.randomUUID(), name: added.name, keys: '', volume: NEW_VOLUME, lanes: 1, clips: [clip] };
+      const added = await importFile(new File([part.bytes], `${video.title}.m4a`), 0, ofVideo);
+      const clip = wholeFile(added, { in: part.in, out: Math.min(part.out, added.buffer.duration), ...(ofVideo && { picture: { file: part.picture, shift: part.shift } }) });
+      const sound = { id: crypto.randomUUID(), name: added.name, keys: '', volume: NEW_VOLUME, lanes: 1, clips: [clip], ...(ofVideo && await newPlace(clip)) };
       await app.run('save-sound', sound);
       return { ...sound, pin: part.pin };
     });
@@ -116,15 +132,17 @@ async function addVideo(video, pin) {
   }
 }
 
-// ---- Listening, before adding a video or to find the place for the pin ----
+// ---- Watching or listening, before adding a video or to find the place for the pin ----
 
 function closePlayer() {
   if (!listening) return;
-  say(listening.row.querySelector('.listen'), 'Listen', listening.video);
+  say(listening.row.querySelector('.listen'), toListen(), listening.video);
   listening = null;
   player.hidden = true;
-  preview.removeAttribute('src');
-  preview.load(); // stops the download too
+  for (const each of [preview, scene]) {
+    each.removeAttribute('src');
+    each.load(); // stops the download too
+  }
 }
 
 const hush = () => preview.pause();
@@ -146,9 +164,11 @@ async function load(mine) {
   player.classList.add('loading');
   showPlayer();
   try {
-    const address = await app.run('youtube-listen', mine.video.id, mine.attempt);
+    const { sound, picture } = await app.run('youtube-listen', mine.video.id, mine.attempt);
     if (listening !== mine) return; // closed meanwhile
-    preview.src = address;
+    preview.src = sound;
+    scene.hidden = !picture;
+    if (picture) scene.src = picture;
     preview.currentTime = el('place').valueAsNumber;
     if (view === 'youtube') preview.play().catch(() => {}); // `error` below tells
   } catch (error) {
@@ -177,6 +197,18 @@ preview.addEventListener('canplay', () => {
 });
 preview.addEventListener('play', showPlayer);
 preview.addEventListener('pause', showPlayer);
+
+// The picture follows the sound. It catches up by playing faster: looking for its place takes long over the internet, and then it is late again.
+function follow() {
+  const behind = preview.currentTime - scene.currentTime;
+  if (preview.paused || preview.seeking || Math.abs(behind) > 3) scene.currentTime = preview.currentTime;
+  else scene.playbackRate = between(1 + behind, 0.5, 2);
+}
+preview.addEventListener('playing', () => scene.play().catch(() => {}));
+for (const name of ['pause', 'waiting']) preview.addEventListener(name, () => scene.pause());
+for (const name of ['pause', 'seeking', 'timeupdate']) preview.addEventListener(name, follow);
+scene.addEventListener('error', () => { if (scene.hasAttribute('src')) scene.hidden = true; }); // the sound is enough to find a place
+
 preview.addEventListener('timeupdate', () => {
   if (!listening || preview.seeking || player.classList.contains('loading')) return;
   el('place').value = preview.currentTime;
@@ -196,17 +228,18 @@ el('place').addEventListener('input', () => {
 });
 el('drop-pin').addEventListener('click', async () => {
   const { video } = listening;
+  const to = tab;
   const pin = Math.min(el('place').valueAsNumber, video.seconds);
   pinning = true;
   preview.pause();
   showPlayer();
-  const added = await addVideo(video, pin);
+  const added = await addVideo(video, pin, to);
   pinning = false;
   showPlayer();
   if (!added || view !== 'youtube') return; // the user went elsewhere: it is on the board
   closePlayer();
-  go('board'); // where the timeline opens from, and goes back to
-  show(await app.run('state')); // the new sound may still be on its way here
+  go(to); // where the timeline opens from, and goes back to
+  show(await app.run('state')); // the new one may still be on its way here
   await openEditor(added.id);
   if (editing === added.id) seek(added.pin);
 });

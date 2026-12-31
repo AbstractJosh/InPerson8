@@ -4,7 +4,7 @@ const FRAMES = 30; // in a second
 // `onFrame` gets every picture while the camera is on, as NV12, always in the same bytes. `onLost` is for a webcam that is unplugged.
 function createCamera({ canvas, onFrame, onLost }) {
   const context = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-  let video = null; // { element, look }
+  let look = null; // tells what to draw, while there is a video
   const cutting = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   let timer = null;
   const webcam = document.createElement('video');
@@ -20,16 +20,14 @@ function createCamera({ canvas, onFrame, onLost }) {
       const { x, y, width, height } = coverOf({ width: webcam.videoWidth, height: webcam.videoHeight });
       context.drawImage(webcam, x, y, width, height, 0, 0, FRAME.width, FRAME.height);
     }
-    if (video) drawVideo();
+    if (look) drawVideo(look());
     if (!on) return;
     toNV12(context.getImageData(0, 0, FRAME.width, FRAME.height).data, FRAME.width, FRAME.height, bytes);
     onFrame(bytes);
   }
 
-  function drawVideo() {
-    const { element, look } = video;
-    const { place, backdrop } = look();
-    if (element.readyState < 2) return; // there is no picture yet
+  function drawVideo({ element, place, backdrop }) {
+    if (!element || element.readyState < 2) return; // there is no picture, or not yet
     const { x, y, width, height } = boxOf(place, { width: element.videoWidth, height: element.videoHeight });
     if (!backdrop) return context.drawImage(element, x, y, width, height);
     const { canvas: cut } = cutting;
@@ -43,7 +41,7 @@ function createCamera({ canvas, onFrame, onLost }) {
 
   // A timer, because a window that is minimized gets no animation frames.
   function run() {
-    const needed = on || Boolean(video);
+    const needed = on || Boolean(look);
     if (needed === Boolean(timer)) return;
     clearInterval(timer);
     timer = needed ? setInterval(draw, 1000 / FRAMES) : null;
@@ -94,14 +92,14 @@ function createCamera({ canvas, onFrame, onLost }) {
     },
     isOn: () => on,
 
-    // `look` is asked before every frame for the place of the video, and for the color of the background to remove, if any.
-    show(element, look) {
-      video = { element, look };
+    // `next` is asked before every frame for the video element, its place, and the color of the background to remove, if any.
+    show(next) {
+      look = next;
       draw();
       run();
     },
     clear() {
-      video = null;
+      look = null;
       draw();
       run();
     },

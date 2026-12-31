@@ -41,9 +41,9 @@
 
   <main id="panels">
     <!-- The last panel. It asks where the next sound comes from, and shows a recording while it is made. -->
-    <div id="add">
-      <button id="plus" type="button" aria-label="Add a sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="note">Or drop audio files here</span></button>
-      <div id="choices" hidden>
+    <div id="add" class="add">
+      <button id="plus" class="plus" type="button" aria-label="Add a sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="note">Or drop audio files here</span></button>
+      <div id="choices" class="choices" hidden>
         <button id="from-file" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>From file</button>
         <button id="from-recording" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle class="dot" cx="12" cy="12" r="4"/></svg>From recording</button>
         <button id="from-youtube" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="4"/><path class="dot" d="M10 9l5 3-5 3z"/></svg>From YouTube</button>
@@ -67,7 +67,15 @@
         </div>
       </div>
     </div>
-    <div id="clips"><button id="add-video" type="button" aria-label="Add a video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="note">Or drop videos here</span></button></div>
+    <div id="clips">
+      <div id="add-video" class="add">
+        <button id="plus-video" class="plus" type="button" aria-label="Add a video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="note">Or drop videos here</span></button>
+        <div id="video-choices" class="choices" hidden>
+          <button id="video-from-file" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>From file</button>
+          <button id="video-from-youtube" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="4"/><path class="dot" d="M10 9l5 3-5 3z"/></svg>From YouTube</button>
+        </div>
+      </div>
+    </div>
   </main>
 
   <main id="editor">
@@ -84,6 +92,7 @@
       <button id="add-lane" type="button">Add lane</button>
       <div id="clip-knobs" class="clip-knobs off"></div>
     </div>
+    <div id="screen" role="img" aria-label="The picture at the playhead" hidden></div>
     <div class="timeline" data-lanes="1">
       <div id="heads" class="lane-heads"></div>
       <div id="scroller" class="scroller">
@@ -101,8 +110,8 @@
 
   <main id="youtube">
     <div id="tools" hidden>
-      <h2>Get sounds from YouTube</h2>
-      <p class="note">InPerson8 uses yt-dlp, a free program, to find videos and their sound. It is not part of InPerson8, so it has to be downloaded once. That is 26 MB.</p>
+      <h2>Get sounds and videos from YouTube</h2>
+      <p class="note">InPerson8 uses yt-dlp, a free program, to find and download them. It is not part of InPerson8, so it has to be downloaded once. That is 26 MB.</p>
       <button id="get-tools" class="primary" type="button">Download</button>
     </div>
     <form id="find" role="search" hidden>
@@ -111,8 +120,9 @@
     </form>
     <p id="finding" class="note" role="status"></p>
     <ul id="found"></ul>
-    <!-- Moves to the video that the user listens to -->
+    <!-- Moves to the video that the user watches -->
     <div id="player" hidden>
+      <video id="watch" muted aria-hidden="true"></video>
       <button id="hear" class="icon" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg></button>
       <input id="place" type="range" min="0" step="1" aria-label="Place in the video" title="The arrow keys move one second">
       <span id="heard"></span>
@@ -202,6 +212,7 @@
   <script src="pitch.js"></script>
   <script src="timeline.js"></script>
   <script src="files.js"></script>
+  <script src="reel.js"></script>
   <script src="picture.js"></script>
   <script src="knob.js"></script>
   <script src="mixer.js"></script>

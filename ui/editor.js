@@ -1,4 +1,4 @@
-// The timeline, where one sound is edited. The rest of the window, with `state`, `view`, `soundOf` and `go`, is in board.js.
+// The timeline, where one sound or video is edited. The rest of the window, with `state`, `view`, `soundOf` and `go`, is in board.js.
 const el = (id) => document.getElementById(id);
 
 const RULER = 28;
@@ -11,7 +11,7 @@ const REACH = 8; // pixels from which it snaps
 
 const NOTHING = { lanes: 1, clips: [] };
 
-let editing = null; // the id of the sound on the timeline, while it is open
+let editing = null; // the id of what is on the timeline, while it is open
 let edit = NOTHING; // as it is on the timeline
 let saved = edit;
 let past = [];
@@ -27,6 +27,10 @@ const buffers = new Map(); // file -> its sound
 const peaks = new Map(); // file -> lowest and highest value of every block
 const clipEls = new Map();
 
+// The picture at the playhead, when it is a video.
+const screenReel = createReel(() => { if (editing) draw(); });
+el('screen').append(...screenReel.films);
+
 // Only the user hears the editor. It never goes to the virtual mic.
 const speakers = new AudioContext({ sampleRate: RATE });
 speakers.suspend(); // until it plays
@@ -34,6 +38,7 @@ speakers.suspend(); // until it plays
 // ---- Editing ----
 
 const edited = () => soundOf(editing);
+const isVideo = () => Boolean(edited()?.place);
 const chosen = () => edit.clips.filter(({ id }) => selected.includes(id));
 const fileLength = ({ file }) => buffers.get(file).duration;
 const isChanged = () => JSON.stringify(edit) !== JSON.stringify(saved);
@@ -75,15 +80,25 @@ function cutAtPlayhead(all) {
   change({ clips: all || !under.length ? cut(edit.clips, playhead) : under.reduce((clips, { lane }) => cut(clips, playhead, lane), edit.clips) });
 }
 
+// In a video, a file with a picture brings that too.
+async function importClip(file, ofVideo) {
+  if (!ofVideo || await pictureIn(file) === null) {
+    const added = await importFile(file, undefined, ofVideo);
+    return { clip: wholeFile(added), buffer: added.buffer };
+  }
+  const { clip } = await importVideo(file);
+  return { clip, buffer: (await loadFiles([clip])).get(clip.file) };
+}
+
 async function addClips(files, at = null, lane = 0) {
   const id = editing;
   const problems = [];
   for (const file of files) {
     try {
-      const added = await importFile(file);
+      const { clip: added, buffer } = await importClip(file, isVideo());
       if (editing !== id) return; // closed meanwhile
-      keep(added.file, added.buffer);
-      const clip = wholeFile(added, { lane, start: at ?? duration(edit.clips.filter((other) => other.lane === lane)) });
+      keep(added.file, buffer);
+      const clip = { ...added, lane, start: at ?? duration(edit.clips.filter((other) => other.lane === lane)) };
       if (at !== null) at = end(clip);
       selected = [clip.id];
       change({ clips: drop(edit.clips, [clip]) });
@@ -226,6 +241,13 @@ function draw() {
   context.roundRect(Math.max(0, x - 5), RULER - 14, 11, 12, [2, 2, 5, 5]);
   context.fill();
   el('time').textContent = `${clock(now(), 2)} / ${clock(duration(edit.clips), 2)}`;
+  if (isVideo()) showPicture();
+}
+
+function showPicture() {
+  screenReel.set(edit.clips);
+  const { film } = screenReel.at(now(), { playing: Boolean(playing) }) ?? {};
+  for (const each of screenReel.films) each.classList.toggle('shown', each === film);
 }
 
 function showEditor() {
@@ -497,17 +519,23 @@ document.addEventListener('keydown', (event) => {
 // ---- Opening, saving and leaving ----
 
 async function openEditor(id) {
+  const from = view;
   const { clips, lanes } = soundOf(id);
   document.body.classList.add('busy');
   const files = await loadFiles(clips).catch(() => new Map());
   document.body.classList.remove('busy');
-  if (view !== 'board') return; // the user went elsewhere meanwhile
+  if (view !== from) return; // the user went elsewhere meanwhile
   files.forEach((buffer, file) => keep(file, buffer));
   editing = id;
   edit = saved = { lanes, clips: clips.filter(({ file }) => files.has(file)).map((clip) => ({ ...clip, pitch: clip.pitch ?? 0 })) };
   [past, future, selected, tool, playhead] = [[], [], [], 'select', 0];
+  const what = isVideo() ? 'video' : 'sound';
+  el('screen').hidden = !isVideo();
+  el('add-audio').textContent = isVideo() ? 'Add files' : 'Add audio';
+  el('empty').textContent = isVideo() ? 'Drop videos or audio here, or press Add files' : 'Drop audio here, or press Add audio';
+  el('save-new').textContent = `Save as new ${what}`;
   go('editor');
-  if (edit.clips.length < clips.length) showProblem('A file of this sound is missing or damaged');
+  if (edit.clips.length < clips.length) showProblem(`A file of this ${what} is missing or damaged`);
   showEditor();
   fit();
 }
@@ -515,11 +543,12 @@ async function openEditor(id) {
 function closeEditor() {
   pause();
   speakers.suspend();
+  screenReel.close();
   editing = null;
   edit = saved = NOTHING;
   buffers.clear();
   peaks.clear();
-  go('board');
+  go(tab);
   if (closing) app.send('close');
 }
 
@@ -530,9 +559,10 @@ async function save(asNew) {
   if (!clips.length || saving) return;
   saving = true;
   try {
-    const { sounds } = await app.run('state'); // a new name may still be on its way here
-    const latest = sounds.find(({ id }) => id === editing);
-    if (asNew) await app.run('save-sound', { ...latest, id: crypto.randomUUID(), name: `${latest.name.slice(0, 75)} copy`, keys: '', clips, lanes }, sounds.indexOf(latest) + 1);
+    const { sounds, videos } = await app.run('state'); // a new name may still be on its way here
+    const list = isVideo() ? videos : sounds;
+    const latest = list.find(({ id }) => id === editing);
+    if (asNew) await app.run('save-sound', { ...latest, id: crypto.randomUUID(), name: `${latest.name.slice(0, 75)} copy`, keys: '', clips, lanes }, list.indexOf(latest) + 1);
     else await app.run('save-sound', { ...latest, clips, lanes });
     closeEditor();
   } catch (error) {

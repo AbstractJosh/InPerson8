@@ -6,7 +6,7 @@ const BOARDS = ['board', 'videos'];
 let view = 'board'; // or 'videos', 'settings', 'editor' or 'youtube'
 let tab = 'board'; // the one of BOARDS that Back goes to
 let devices = null;
-const panels = new Map(); // id of a sound or video -> { root, knob, clips, buffer, bars, still, cut, backdrop, isCut, broken }
+const panels = new Map(); // id of a sound or video -> { root, knob, clips, buffer, bars, still, cut, backdrops, isCut, broken }
 const mixer = createMixer({ onChange: showPlaying });
 
 // ---- The welcome ----
@@ -100,7 +100,6 @@ function createPanel(id) {
   find('.place').addEventListener('click', () => placeVideo(id));
   find('.loop').addEventListener('click', () => toggleLoop(id));
   find('.cut-out').addEventListener('click', () => toggleCutOut(id));
-  find('.edit').hidden = Boolean(soundOf(id).place); // the timeline has no pictures yet
   for (const part of ['.place', '.loop']) find(part).hidden = !soundOf(id).place;
   find('.delete').addEventListener('click', () => {
     const sound = soundOf(id);
@@ -160,15 +159,14 @@ async function loadSound(panel, { id, clips }) {
   panel.clips = key;
   try {
     const buffer = clips.length ? await render(clips, await loadFiles(clips)) : null;
-    const still = clips[0]?.picture ? await stillOf(clips[0]) : null;
+    const pictures = await lookAt(clips);
     if (panel.clips !== key) return; // edited again meanwhile
     mixer.stop(id);
-    const { cut, backdrop } = (still && withoutGreen(still)) ?? {};
-    Object.assign(panel, { buffer, still, cut, backdrop, bars: buffer && barsOf(buffer), broken: !buffer });
+    Object.assign(panel, { buffer, ...pictures, bars: buffer && barsOf(buffer), broken: !buffer });
   } catch {
-    Object.assign(panel, { buffer: null, still: null, cut: null, bars: null, broken: true });
+    Object.assign(panel, { buffer: null, still: null, cut: null, backdrops: new Map(), bars: null, broken: true });
   }
-  panel.find('.cut-out').hidden = !panel.cut;
+  panel.find('.cut-out').hidden = !panel.backdrops.size;
   panel.root.classList.toggle('broken', panel.broken);
   panel.root.title = panel.broken ? 'This sound is empty or its file is missing' : '';
   drawBars(panel, null);
