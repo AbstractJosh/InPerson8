@@ -125,7 +125,14 @@ async function stillOf({ file, at, from, to }) {
   const opened = createFilm();
   try {
     if (!await cue(opened, addressOf(file), at + Math.min(1, (to - from) / 10), 2, 10000)) throw new Error('There is no picture');
-    return await createImageBitmap(opened);
+    for (let tries = 0; ; tries++) {
+      try {
+        return await createImageBitmap(opened);
+      } catch (error) {
+        if (tries === 100) throw error; // Chromium can say that a picture is there a moment before it is
+        await new Promise((resolve) => { setTimeout(resolve, 20); });
+      }
+    }
   } finally {
     opened.removeAttribute('src');
     opened.load(); // closes the file
