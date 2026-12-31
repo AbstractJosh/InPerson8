@@ -3,7 +3,45 @@
 const LATE = 0.1; // seconds that the picture may be away from the sound. Up to there it plays a little faster or slower to get back
 const PATIENCE = 500; // milliseconds that the sound waits for the picture
 
-const camera = createCamera({ canvas: el('picture') });
+const camera = createCamera({
+  canvas: el('picture'),
+  onFrame: (bytes) => app.send('camera-frame', bytes),
+  onLost: () => showProblem('Your webcam is gone'),
+});
+
+// ---- The camera: what other people see ----
+
+const problemOf = ({ name, message }) => (name === 'NotReadableError' ? 'Another app is using your webcam. Choose OBS Virtual Camera in that app, then try again'
+  : name === 'Error' ? message : `Windows did not open your webcam: ${message}`);
+
+async function stopCamera() {
+  camera.stop(); // and with it the webcam
+  await run('camera-off');
+}
+
+// Also for another webcam while it is on.
+async function startCamera(deviceId = devices?.camera?.deviceId) {
+  el('on-camera').disabled = true; // a webcam can take seconds
+  showProblem();
+  try {
+    if (!devices?.obs) throw new Error('InPerson8 needs the virtual camera of OBS. Get it in the settings');
+    await camera.openWebcam(deviceId);
+    await app.run('camera-on');
+    camera.start();
+  } catch (error) {
+    await stopCamera();
+    showProblem(problemOf(error));
+  }
+  el('on-camera').disabled = false;
+  el('on-camera').checked = camera.isOn();
+  tellBusy();
+}
+
+el('on-camera').addEventListener('change', async () => {
+  if (el('on-camera').checked) return startCamera();
+  await stopCamera();
+  tellBusy();
+});
 
 // The sound goes through the mixer, so this has none.
 function createFilm() {

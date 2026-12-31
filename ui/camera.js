@@ -1,15 +1,30 @@
-// The picture on the video board, which is also the one that other people see.
+// The picture on the video board: a video over the webcam. While the camera is on, other people see it too.
 const FRAMES = 30; // in a second
 
-function createCamera({ canvas }) {
+// `onFrame` gets every picture while the camera is on, as NV12, always in the same bytes. `onLost` is for a webcam that is unplugged.
+function createCamera({ canvas, onFrame, onLost }) {
   const context = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
   let video = null; // { element, place, follow }
   let timer = null;
+  const webcam = document.createElement('video');
+  webcam.muted = true;
+  const bytes = new Uint8Array(FRAME.width * FRAME.height * 1.5);
+  let on = false;
 
   function draw() {
     context.fillStyle = '#000';
     context.fillRect(0, 0, FRAME.width, FRAME.height);
-    if (!video) return;
+    if (webcam.readyState >= 2) {
+      const { x, y, width, height } = coverOf({ width: webcam.videoWidth, height: webcam.videoHeight });
+      context.drawImage(webcam, x, y, width, height, 0, 0, FRAME.width, FRAME.height);
+    }
+    if (video) drawVideo();
+    if (!on) return;
+    toNV12(context.getImageData(0, 0, FRAME.width, FRAME.height).data, FRAME.width, FRAME.height, bytes);
+    onFrame(bytes);
+  }
+
+  function drawVideo() {
     const { element, place, follow } = video;
     follow();
     if (element.readyState < 2) return; // there is no picture yet
@@ -19,13 +34,44 @@ function createCamera({ canvas }) {
 
   // A timer, because a window that is minimized gets no animation frames.
   function run() {
-    const needed = Boolean(video);
+    const needed = on || Boolean(video);
     if (needed === Boolean(timer)) return;
     clearInterval(timer);
     timer = needed ? setInterval(draw, 1000 / FRAMES) : null;
   }
 
+  function closeWebcam() {
+    webcam.srcObject?.getTracks().forEach((track) => track.stop());
+    webcam.srcObject = null;
+  }
+
   return {
+    // Without a webcam it is black behind the videos.
+    async openWebcam(deviceId) {
+      closeWebcam();
+      if (!deviceId) return;
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { deviceId: { exact: deviceId }, width: { ideal: FRAME.width }, height: { ideal: FRAME.height }, frameRate: { ideal: FRAMES } },
+      });
+      stream.getVideoTracks()[0].addEventListener('ended', () => { // not when it is closed here
+        closeWebcam();
+        onLost();
+      });
+      webcam.srcObject = stream;
+      await webcam.play();
+    },
+    start() {
+      on = true;
+      run();
+    },
+    stop() {
+      on = false;
+      closeWebcam();
+      draw();
+      run();
+    },
+    isOn: () => on,
+
     // Puts a video in its place. `follow` is called before every frame.
     show(element, place, follow) {
       video = { element, place, follow };

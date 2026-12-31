@@ -329,7 +329,7 @@ function showTake() {
 }
 
 // An update waits for this.
-const tellBusy = () => app.send('busy', Boolean(take || editing || fetching || (devices?.listenOn && devices.mic)));
+const tellBusy = () => app.send('busy', Boolean(take || editing || fetching || el('on-camera').checked || (devices?.listenOn && devices.mic)));
 
 async function startTake() {
   if (take) return;
@@ -440,10 +440,15 @@ async function showDevices() {
   const distorted = await distorts(picked);
   if (look !== looks) return; // a later look knows better
   devices = picked;
-  const { mics, cables, outputs, mic, cable, ears, listenOn } = devices;
+  const { mics, cables, outputs, cameras, mic, cable, ears, listenOn, obs } = devices;
   fill(el('mic'), mics, mic, 'None');
   fill(el('cable'), cables, cable, cables.length ? 'Off' : 'None found');
   fill(el('ears'), outputs, ears, 'Windows default');
+  fill(el('camera'), cameras, devices.camera, 'None');
+  el('camera-help').textContent = obs
+    ? 'In Discord, choose “OBS Virtual Camera” as the camera. Then turn on the camera at the bottom of the video board, and keep InPerson8 open.'
+    : 'Other people see your videos through the virtual camera of OBS, which is free to download. OBS itself can stay closed.';
+  el('camera-fix').hidden = Boolean(obs);
 
   const [help, fix, page] = distorted
     ? ['Windows has the two ends of the Steam mic in different formats, so people would hear you slowed down. Open the sound settings and give “Steam Streaming Microphone” the same format under output and under input, such as 2 channels, 32 bit, 48000 Hz.', 'Open sound settings', 'recording']
@@ -465,14 +470,16 @@ async function showDevices() {
   await mixer.setDevices({ ears, mic, cable: listenOn && cable }).catch((error) => showProblem(`Windows did not open a sound device: ${error.message}`));
 }
 
-for (const name of ['mic', 'cable', 'ears']) {
+for (const name of ['mic', 'cable', 'ears', 'camera']) {
   el(name).addEventListener('change', async () => {
     const chosen = el(name).value; // the lists may be filled again meanwhile
     const device = (await navigator.mediaDevices.enumerateDevices()).find(({ deviceId }) => deviceId === chosen);
     await run('set', { [name]: device ? { id: device.deviceId, label: device.label } : name === 'ears' ? null : OFF });
+    if (name === 'camera' && el('on-camera').checked) startCamera(chosen);
   });
 }
 el('mic-fix').addEventListener('click', () => app.send('open', el('mic-fix').dataset.page));
+el('camera-fix').addEventListener('click', () => app.send('open', 'obs'));
 navigator.mediaDevices.addEventListener('devicechange', showDevices);
 
 // ---- Updates ----
@@ -523,7 +530,7 @@ function show(next) {
   showKeysOn(el('stop-keys'), el('stop-keys'), state.stopKeys);
   if (document.activeElement !== el('name')) el('name').value = state.name;
   if (editing && document.activeElement !== el('title')) el('title').value = edited().name;
-  if (!before || ['mic', 'cable', 'ears'].some((name) => JSON.stringify(before[name]) !== JSON.stringify(state[name]))) showDevices();
+  if (!before || ['mic', 'cable', 'ears', 'camera'].some((name) => JSON.stringify(before[name]) !== JSON.stringify(state[name]))) showDevices();
 }
 
 function go(to) {

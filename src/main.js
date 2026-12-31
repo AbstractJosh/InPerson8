@@ -1,6 +1,7 @@
 const path = require('node:path');
 const { app, BrowserWindow, globalShortcut, ipcMain, nativeTheme, protocol, screen, session, shell } = require('electron');
 const { autoUpdater } = require('electron-updater');
+const { createObsCamera } = require('./camera');
 const { createLibrary } = require('./library');
 const { serve } = require('./serve');
 const { createUpdates } = require('./updates');
@@ -8,7 +9,7 @@ const { createYoutube } = require('./youtube');
 
 const UI = path.join(__dirname, '..', 'ui');
 // The only things outside the app that its windows may open.
-const PAGES = { cable: 'https://vb-audio.com/Cable/', recording: 'ms-settings:sound-devices' };
+const PAGES = { cable: 'https://vb-audio.com/Cable/', obs: 'https://obsproject.com/', recording: 'ms-settings:sound-devices' };
 
 if (!app.requestSingleInstanceLock()) app.exit();
 
@@ -25,6 +26,7 @@ const tell = (name, value) => BrowserWindow.getAllWindows().forEach((win) => win
 // An update restarts the app, so it must not cut off the user's voice or lose an edit.
 const updates = createUpdates({ updater: autoUpdater, busy: () => busy, onChange: () => tell('update', updates.state()) });
 const youtube = createYoutube({ dir: path.join(app.getPath('userData'), 'tools') });
+const camera = createObsCamera();
 const state = () => ({ ...library.get(), deadKeys, update: updates.state() });
 const broadcast = () => tell('state', state());
 
@@ -120,6 +122,8 @@ handle('copy', (from, type) => library.copy(from, type));
 // While the user presses new keys, the old ones must reach the window instead of playing something.
 handle('recording-keys', (on) => (on ? globalShortcut.unregisterAll() : registerShortcuts()));
 handle('update', () => { updates.install(); });
+handle('camera-on', () => camera.start());
+handle('camera-off', () => camera.stop());
 handle('youtube-ready', () => youtube.ready());
 handle('youtube-tools', () => youtube.getTools((percent) => tell('youtube-tools', percent)));
 handle('youtube-search', (text) => youtube.search(text));
@@ -133,6 +137,7 @@ handleChange('set', (patch) => {
 handleChange('save-sound', (sound, at) => library.saveSound(sound, at));
 handleChange('remove-sound', (id) => library.removeSound(id));
 
+ipcMain.on('camera-frame', (event, bytes) => camera.frame(bytes));
 ipcMain.on('keyboard', (event, wanted) => {
   typing = Boolean(wanted);
   pin();
@@ -172,5 +177,6 @@ app.on('second-instance', () => {
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
   youtube.stop();
+  camera.stop();
 });
 app.on('window-all-closed', () => app.quit());

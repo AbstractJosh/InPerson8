@@ -128,6 +128,12 @@
       <p id="mic-help" class="note"></p>
       <button id="mic-fix" type="button" hidden></button>
     </section>
+    <section aria-labelledby="camera-title">
+      <h2 id="camera-title">So other people see it</h2>
+      <div class="row"><label for="camera">Your camera</label><select id="camera"></select></div>
+      <p id="camera-help" class="note"></p>
+      <button id="camera-fix" type="button" hidden>Get OBS</button>
+    </section>
     <section aria-labelledby="ears-title">
       <h2 id="ears-title">So you hear it</h2>
       <div class="row"><label for="ears">Speakers or headphones</label><select id="ears"></select></div>
@@ -148,6 +154,7 @@
 
   <footer>
     <button id="mic-state" class="link" type="button"></button>
+    <label class="switch" title="Show your webcam and your videos to other people, through OBS Virtual Camera"><input id="on-camera" type="checkbox" role="switch">Camera</label>
     <div class="master"><span>Master volume</span></div>
     <button id="stop-all" type="button">Stop all</button>
   </footer>
