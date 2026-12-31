@@ -1,6 +1,6 @@
 {
   "name": "inperson8",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "A soundboard that stays on top and plays through your mic",
   "main": "src/main.js",
   "scripts": {
