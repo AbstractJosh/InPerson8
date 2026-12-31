@@ -81,7 +81,8 @@
   <main id="editor">
     <div class="tools" role="toolbar" aria-label="Editing">
       <button id="select" class="icon" type="button" aria-label="Select" title="Select and move (V)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3l12 10h-6.5l-3 6.5z"/></svg></button>
-      <button id="razor" class="icon" type="button" aria-label="Razor" title="Cut where you click (C). Hold Shift to cut every lane"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l9-5 7 12-9 5zM9 10.5l4 7M12 2v0"/></svg></button>
+      <button id="razor" class="icon" type="button" aria-label="Razor" title="Cut where you click (C). Hold Shift to cut every lane"><svg viewBox="0 0 24 24" aria-hidden="true"><path transform="rotate(-45 12 12)" d="M2.5 6.5h19V9H24v6h-2.5v2.5h-19V15H0V9h2.5zM5 12h4.8M14.2 12H19M14.2 12a2.2 2.2 0 1 1-4.4 0 2.2 2.2 0 1 1 4.4 0"/></svg></button>
+      <button id="crop" class="icon" type="button" aria-label="Crop" title="Crop: cut off the edges of the picture. Black bars are found by themselves"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h10M7 19h10M5 7v10M19 7v10M3 3h4v4H3zM17 3h4v4h-4zM3 17h4v4H3zM17 17h4v4h-4z"/></svg></button>
       <button id="snap" class="icon" type="button" aria-label="Snap" title="Snap to cuts and the playhead (S)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4zM5 8h4M15 8h4"/></svg></button>
       <span class="gap"></span>
       <button id="undo" class="icon" type="button" aria-label="Undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>
@@ -90,7 +91,6 @@
       <span class="gap"></span>
       <button id="add-audio" type="button">Add audio</button>
       <button id="add-lane" type="button">Add lane</button>
-      <button id="crop" type="button" title="Cut off the edges of the picture. Black bars are found by themselves">Crop</button>
       <div id="clip-knobs" class="clip-knobs off"></div>
     </div>
     <div id="screen" hidden>
