@@ -26,7 +26,7 @@ function pickDevices(devices, saved) {
     mic: choose(mics, saved.mic, mics[0]),
     ears: choose(outputs, saved.ears),
     cameras,
-    camera: choose(cameras, saved.camera, cameras[0]),
+    camera: choose(cameras, saved.camera, saved.camera ? null : cameras[0]), // never another one than the user chose
     obs: videos.find(({ label }) => label.startsWith('OBS Virtual Camera')) ?? null, // what other apps must use as their camera
     // What other apps must use as their mic. None if it is turned off in Windows.
     listenOn: (cable && inputs.find(({ label }) => maker(label) === maker(cable.label))) ?? null,

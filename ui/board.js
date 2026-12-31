@@ -70,7 +70,7 @@ function showToast(text, action, work) {
 
 // While the board floats on top it has no keyboard, so that a click on it does not take that away from a game.
 let renaming = null; // the id of the sound whose name is being typed
-const tellKeyboard = () => app.send('keyboard', !BOARDS.includes(view) || Boolean(renaming || recording));
+const tellKeyboard = () => app.send('keyboard', !BOARDS.includes(view) || Boolean(renaming || recording || placed));
 
 // ---- Panels ----
 
@@ -544,6 +544,7 @@ function show(next) {
 function go(to) {
   view = to;
   if (BOARDS.includes(to)) tab = to;
+  if (placed) placeVideo(placed.id); // which closes it
   if (take) take.stop(); // it could not be seen any more
   hush();
   showProblem();

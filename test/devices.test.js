@@ -57,5 +57,6 @@ test('the webcam and the camera of OBS are told apart', () => {
   assert.equal(picked.obs, obs);
   assert.equal(pickDevices([webcam, other], { camera: { id: 'gone', label: other.label } }).camera, other);
   assert.equal(pickDevices([webcam], { camera: { id: '', label: '' } }).camera, null); // the user wants none
+  assert.equal(pickDevices([other], { camera: { id: 'gone', label: webcam.label } }).camera, null); // another one could show what the user does not want to show
   assert.equal(pickDevices([webcam], {}).obs, null);
 });

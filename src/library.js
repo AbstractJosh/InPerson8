@@ -39,7 +39,9 @@ const isSound = (sound) => /^[0-9a-f-]{36}$/.test(sound?.id) && isText(80)(sound
 function createLibrary({ dir, most = 500e6 }) {
   const file = path.join(dir, 'library.json');
   const sounds = path.join(dir, 'sounds');
-  fs.mkdirSync(sounds, { recursive: true });
+  const videos = path.join(dir, 'videos'); // apart, because versions without videos delete every file in `sounds` that no sound uses
+  for (const place of [sounds, videos]) fs.mkdirSync(place, { recursive: true });
+  const find = (name) => [videos, sounds].map((place) => path.join(place, name)).find((found, at) => at === 1 || fs.existsSync(found));
 
   let library = { ...DEFAULTS };
   const all = () => [...library.sounds, ...library.videos];
@@ -54,7 +56,7 @@ function createLibrary({ dir, most = 500e6 }) {
   }
   if (!library.keepFiles) {
     const used = new Set(all().flatMap(({ clips }) => clips.flatMap((clip) => [clip.file, clip.picture?.file])));
-    for (const name of fs.readdirSync(sounds)) if (!used.has(name)) fs.rmSync(path.join(sounds, name));
+    for (const place of [sounds, videos]) for (const name of fs.readdirSync(place)) if (!used.has(name)) fs.rmSync(path.join(place, name));
   }
 
   function save() {
@@ -96,10 +98,10 @@ function createLibrary({ dir, most = 500e6 }) {
       save();
     },
 
-    store(bytes, type) {
+    store(bytes, type, ofVideo = false) {
       const name = `${crypto.randomUUID()}.${type}`;
       if (!FILE.test(name) || !(bytes instanceof Uint8Array)) throw new Error('That file cannot be added');
-      fs.writeFileSync(path.join(sounds, name), bytes);
+      fs.writeFileSync(path.join(ofVideo ? videos : sounds, name), bytes);
       return name;
     },
 
@@ -109,18 +111,18 @@ function createLibrary({ dir, most = 500e6 }) {
       const file = await fs.promises.stat(from);
       if (!FILE.test(name) || !file.isFile()) throw new Error('That file cannot be added');
       if (file.size > most) throw new Error(`${path.basename(from)} is too large`);
-      await fs.promises.copyFile(from, path.join(sounds, name));
+      await fs.promises.copyFile(from, path.join(videos, name));
       return name;
     },
 
     pathOf(name) {
       if (!FILE.test(name)) throw new Error('No such file');
-      return path.join(sounds, name);
+      return find(name);
     },
 
     read(name) {
       if (!FILE.test(name)) throw new Error('No such sound file');
-      return fs.readFileSync(path.join(sounds, name));
+      return fs.readFileSync(find(name));
     },
   };
 }

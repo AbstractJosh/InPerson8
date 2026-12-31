@@ -116,7 +116,7 @@ function handleChange(name, work) {
 }
 
 handle('state', state);
-handle('store', (bytes, type) => library.store(bytes, type));
+handle('store', (bytes, type, ofVideo) => library.store(bytes, type, ofVideo));
 handle('read', (file) => library.read(file));
 handle('copy', (from, type) => library.copy(from, type));
 // While the user presses new keys, the old ones must reach the window instead of playing something.

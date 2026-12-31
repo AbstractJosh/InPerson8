@@ -102,7 +102,7 @@ async function importVideo(file) {
   if (!length) throw new Error(`${file.name} does not say how long it is`);
   const { name, type } = namesIn(file, 'video');
   const picture = { file: await app.run('copy', app.pathOf(file), type), shift: 0 };
-  const stored = await app.run('store', wavOf(channels, rate, length), 'wav');
+  const stored = await app.run('store', wavOf(channels, rate, length), 'wav', true);
   return { name, clip: wholeFile({ file: stored, buffer: { duration: length / rate } }, { picture }), silent: !sound };
 }
 

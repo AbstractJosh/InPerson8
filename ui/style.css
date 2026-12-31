@@ -178,7 +178,6 @@ meter::-webkit-meter-optimum-value { border-radius: 2px; background: var(--accen
 .master { display: flex; align-items: center; gap: 12px; margin-left: auto; color: var(--secondary); font-size: 13px; }
 .master .knob { width: 44px; }
 .switch { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.switch:has(:disabled) { opacity: 0.5; }
 #mic-state { font-size: 13px; text-decoration: none; }
 #mic-state::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 8px 2px 0; border-radius: 50%; background: var(--muted); }
 #mic-state.on::before { background: var(--accent); }

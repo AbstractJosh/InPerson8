@@ -11,6 +11,7 @@ function createCamera({ canvas, onFrame, onLost }) {
   webcam.muted = true;
   const bytes = new Uint8Array(FRAME.width * FRAME.height * 1.5);
   let on = false;
+  let turns = 0; // a webcam can take seconds to open. When it does, only the last start or stop counts
 
   function draw() {
     context.fillStyle = '#000';
@@ -54,25 +55,38 @@ function createCamera({ canvas, onFrame, onLost }) {
   }
 
   return {
-    // Without a webcam it is black behind the videos.
-    async openWebcam(deviceId) {
+    // Opens the webcam, waits for `begin`, and goes on. Also for another webcam while it is on. Without one it is black behind the videos.
+    // Brings false when a later start or stop came in between.
+    async start(deviceId, begin) {
+      const turn = ++turns;
       closeWebcam();
-      if (!deviceId) return;
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { deviceId: { exact: deviceId }, width: { ideal: FRAME.width }, height: { ideal: FRAME.height }, frameRate: { ideal: FRAMES } },
-      });
-      stream.getVideoTracks()[0].addEventListener('ended', () => { // not when it is closed here
-        closeWebcam();
-        onLost();
-      });
-      webcam.srcObject = stream;
-      await webcam.play();
-    },
-    start() {
+      try {
+        if (deviceId) {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { deviceId: { exact: deviceId }, width: { ideal: FRAME.width }, height: { ideal: FRAME.height }, frameRate: { ideal: FRAMES } },
+          });
+          if (turn !== turns) {
+            stream.getTracks().forEach((track) => track.stop());
+            return false;
+          }
+          stream.getVideoTracks()[0].addEventListener('ended', () => { // not when it is closed here
+            closeWebcam();
+            onLost();
+          });
+          webcam.srcObject = stream;
+          await webcam.play();
+        }
+        if (turn === turns) await begin();
+      } catch (error) {
+        if (turn === turns) throw error;
+      }
+      if (turn !== turns) return false;
       on = true;
       run();
+      return true;
     },
     stop() {
+      turns++;
       on = false;
       closeWebcam();
       draw();
@@ -93,3 +107,5 @@ function createCamera({ canvas, onFrame, onLost }) {
     },
   };
 }
+
+if (typeof module !== 'undefined') module.exports = { createCamera };

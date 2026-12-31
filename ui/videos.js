@@ -14,32 +14,29 @@ const camera = createCamera({
 const problemOf = ({ name, message }) => (name === 'NotReadableError' ? 'Another app is using your webcam. Choose OBS Virtual Camera in that app, then try again'
   : name === 'Error' ? message : `Windows did not open your webcam: ${message}`);
 
-async function stopCamera() {
+function stopCamera() {
   camera.stop(); // and with it the webcam
-  await run('camera-off');
+  run('camera-off');
 }
 
 // Also for another webcam while it is on.
 async function startCamera(deviceId = devices?.camera?.deviceId) {
-  el('on-camera').disabled = true; // a webcam can take seconds
   showProblem();
   try {
     if (!devices?.obs) throw new Error('InPerson8 needs the virtual camera of OBS. Get it in the settings');
-    await camera.openWebcam(deviceId);
-    await app.run('camera-on');
-    camera.start();
+    if (deviceId === undefined && state.camera?.id) throw new Error(`${plain(state.camera.label)} is not connected. Connect it, or choose another camera in the settings`);
+    await camera.start(deviceId, () => app.run('camera-on'));
   } catch (error) {
-    await stopCamera();
+    el('on-camera').checked = false;
+    stopCamera();
     showProblem(problemOf(error));
   }
-  el('on-camera').disabled = false;
-  el('on-camera').checked = camera.isOn();
   tellBusy();
 }
 
-el('on-camera').addEventListener('change', async () => {
+el('on-camera').addEventListener('change', () => {
   if (el('on-camera').checked) return startCamera();
-  await stopCamera();
+  stopCamera();
   tellBusy();
 });
 
@@ -62,7 +59,7 @@ let presses = 0; // so that a video that takes long to open cannot come after a 
 // Waits until a film shows the moment `time`, and tells whether it does. `seeked` is no help: it can come before there is a picture.
 // `enough` is how much has to be there: 2 for that moment, 3 to play on from it.
 async function cue(film, address, time, enough, patience) {
-  if (film.src !== address) film.src = address;
+  if (film.src !== address || film.error) film.src = address;
   film.currentTime = time;
   const until = performance.now() + patience;
   const isThere = () => film.readyState >= enough && !film.seeking;
@@ -123,7 +120,9 @@ function stopEverything() {
 const addVideos = (files) => addEach(files, el('add-video'), async (file) => {
   const { name, clip, silent } = await importVideo(file);
   const isGreen = Boolean(withoutGreen(await stillOf(clip))?.sure);
-  await app.run('save-sound', { id: crypto.randomUUID(), name, keys: '', volume: NEW_VOLUME, lanes: 1, clips: [clip], place: CENTER, cutOut: isGreen });
+  const id = crypto.randomUUID();
+  await app.run('save-sound', { id, name, keys: '', volume: NEW_VOLUME, lanes: 1, clips: [clip], place: CENTER, cutOut: isGreen });
+  if (isGreen) showToast(`Removed the green background of ${name}`, 'Undo', () => toggleCutOut(id));
   return silent && `${file.name} has no sound that InPerson8 can read, so it plays without`;
 });
 
@@ -204,6 +203,7 @@ function showPlacing() {
 
 function placeVideo(id) {
   placed = placed?.id === id || !panels.get(id)?.still ? null : { id, place: soundOf(id).place };
+  tellKeyboard();
   showPlacing();
   if (placed) el('placing').focus();
 }

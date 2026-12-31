@@ -66,8 +66,9 @@ that app first.
 - **The place:** a video plays in the center, at half the size of the picture. Press the frame icon to put it somewhere else: drag it, or
   drag a corner to resize it. The arrow keys, + and - do the same. Double-click to put it back.
 - **Loop** plays a video until you press it again.
-- **Green screens** go away by themselves when you add a video that has one. The icon with the person brings the background back. It is also
-  there for videos with another green around the edges, such as grass, but then you have to press it yourself.
+- **Green screens** go away by themselves when you add a video that has one, and InPerson8 tells you. The icon with the person brings the
+  background back. It is on every video with green around the edges, because some grass looks like a green screen, and some green screens
+  do not.
 
 ## Other things
 

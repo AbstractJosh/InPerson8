@@ -119,7 +119,7 @@ const videoOf = (file, picture, more = {}) => {
 test('a video is kept apart from the sounds', () => {
   const dir = folder();
   const library = createLibrary({ dir });
-  const video = videoOf(library.store(bytes, 'wav'), library.store(bytes, 'mp4'));
+  const video = videoOf(library.store(bytes, 'wav', true), library.store(bytes, 'mp4', true));
   library.saveSound(video);
   const again = createLibrary({ dir }).get();
   assert.deepEqual(again.videos, [video]);
@@ -129,7 +129,7 @@ test('a video is kept apart from the sounds', () => {
 test('both files of a video survive a restart, until it is removed', () => {
   const dir = folder();
   const library = createLibrary({ dir });
-  const [sound, picture] = [library.store(bytes, 'wav'), library.store(bytes, 'mp4')];
+  const [sound, picture] = [library.store(bytes, 'wav', true), library.store(bytes, 'mp4', true)];
   library.saveSound(videoOf(sound, picture));
   const again = createLibrary({ dir });
   assert.deepEqual([...again.read(sound)], [1, 2, 3]);
@@ -137,12 +137,23 @@ test('both files of a video survive a restart, until it is removed', () => {
   again.removeSound(videoOf(sound, picture).id);
   assert.deepEqual(again.get().videos, []);
   createLibrary({ dir });
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'videos')), []);
+});
+
+// They delete every file next to the sounds that no sound uses, and do not know videos.
+test('versions without videos leave the files of videos alone', async () => {
+  const dir = folder();
+  const library = createLibrary({ dir });
+  const from = path.join(folder(), 'film.mp4');
+  fs.writeFileSync(from, bytes);
+  const files = [library.store(bytes, 'wav', true), await library.copy(from, 'mp4')];
   assert.deepEqual(fs.readdirSync(path.join(dir, 'sounds')), []);
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'videos')).sort(), files.sort());
 });
 
 test('a video changes in place, and comes back in its own list', () => {
   const library = createLibrary({ dir: folder() });
-  const [sound, picture] = [library.store(bytes, 'wav'), library.store(bytes, 'mp4')];
+  const [sound, picture] = [library.store(bytes, 'wav', true), library.store(bytes, 'mp4', true)];
   const [one, two] = [videoOf(sound, picture), videoOf(sound, picture, { id: '00000000-0000-4000-8000-00000000000b' })];
   library.saveSound(one);
   library.saveSound(two);
@@ -155,7 +166,7 @@ test('a video changes in place, and comes back in its own list', () => {
 
 test('one shortcut plays one sound or one video', () => {
   const library = createLibrary({ dir: folder() });
-  const [sound, picture] = [library.store(bytes, 'wav'), library.store(bytes, 'mp4')];
+  const [sound, picture] = [library.store(bytes, 'wav', true), library.store(bytes, 'mp4', true)];
   library.saveSound(soundOf(sound, { keys: 'F6' }));
   assert.throws(() => library.saveSound(videoOf(sound, picture, { keys: 'F6' })), { message: 'F6 is already used by Horn' });
   library.saveSound(videoOf(sound, picture, { keys: 'F7' }));
@@ -165,7 +176,7 @@ test('one shortcut plays one sound or one video', () => {
 
 test('videos that make no sense are refused', () => {
   const library = createLibrary({ dir: folder() });
-  const [sound, picture] = [library.store(bytes, 'wav'), library.store(bytes, 'mp4')];
+  const [sound, picture] = [library.store(bytes, 'wav', true), library.store(bytes, 'mp4', true)];
   const video = videoOf(sound, picture);
   for (const place of [null, {}, { x: 1.1, y: 0.5, size: 0.5 }, { x: 0.5, y: 0.5, size: 0.05 }, { x: 0.5, size: 0.5 }, { x: 0.5, y: NaN, size: 0.5 }]) {
     assert.throws(() => library.saveSound({ ...video, place }), JSON.stringify(place));
@@ -201,7 +212,7 @@ test('the user can choose a webcam, or none', () => {
 
 test('a video remembers whether it loops, and whether its green background is gone', () => {
   const library = createLibrary({ dir: folder() });
-  const video = videoOf(library.store(bytes, 'wav'), library.store(bytes, 'mp4'));
+  const video = videoOf(library.store(bytes, 'wav', true), library.store(bytes, 'mp4', true));
   for (const name of ['loop', 'cutOut']) {
     library.saveSound({ ...video, [name]: true });
     assert.equal(library.get().videos[0][name], true);
