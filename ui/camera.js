@@ -26,13 +26,15 @@ function createCamera({ canvas, onFrame, onLost }) {
     onFrame(bytes);
   }
 
-  function drawVideo({ element, place, backdrop }) {
+  function drawVideo({ element, crop, place, backdrop }) {
     if (!element || element.readyState < 2) return; // there is no picture, or not yet
-    const { x, y, width, height } = boxOf(place, { width: element.videoWidth, height: element.videoHeight });
-    if (!backdrop) return context.drawImage(element, x, y, width, height);
+    const part = cropOf(crop, { width: element.videoWidth, height: element.videoHeight });
+    const { x, y, width, height } = boxOf(place, part);
+    const from = [part.x, part.y, part.width, part.height];
+    if (!backdrop) return context.drawImage(element, ...from, x, y, width, height);
     const { canvas: cut } = cutting;
     [cut.width, cut.height] = [Math.ceil(width), Math.ceil(height)]; // which also empties it
-    cutting.drawImage(element, 0, 0, cut.width, cut.height);
+    cutting.drawImage(element, ...from, 0, 0, cut.width, cut.height);
     const picture = cutting.getImageData(0, 0, cut.width, cut.height);
     cutOut(picture.data, backdrop);
     cutting.putImageData(picture, 0, 0);
@@ -92,7 +94,7 @@ function createCamera({ canvas, onFrame, onLost }) {
     },
     isOn: () => on,
 
-    // `next` is asked before every frame for the video element, its place, and the color of the background to remove, if any.
+    // `next` is asked before every frame for the video element, its crop, its place, and the color of the background to remove, if any.
     show(next) {
       look = next;
       draw();

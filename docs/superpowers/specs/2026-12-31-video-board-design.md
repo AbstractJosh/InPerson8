@@ -102,7 +102,7 @@ While the window floats on top, the video board does not take the keyboard away 
 ### The timeline
 
 - The same timeline, with the picture at the playhead above it. For a sound nothing changes.
-- A cut, trim or move changes picture and sound together. Cropping means choosing the part that plays, not cutting off the edges.
+- A cut, trim or move changes picture and sound together. The edges of the picture can be cut off too: see **Crop** at the end.
 - Where clips with a picture overlap, the highest lane is shown. Where there is none, only the camera is shown.
 - Audio files can be added to a video, for example music in a second lane.
 - Volume and pitch work on the clips of a video too. Pitch keeps the length of a clip, so the picture stays in step.
@@ -136,7 +136,7 @@ Each step works on its own and can be released. The pitch knob ([its design](202
 and changes the same files, so this starts once that is committed.
 
 1. The camera and the video board, with files. It starts with proof that the native package works in the installed app.
-2. Recording from the camera.
+2. ~~Recording from the camera.~~ Joshy dropped this on 2027-01-01.
 3. The timeline with a picture.
 4. YouTube with a picture. It starts with a test on real videos, once YouTube answers again.
 
@@ -160,7 +160,10 @@ and changes the same files, so this starts once that is committed.
 
 - **YouTube slows down for large requests**, from about 10 MB: 19 MB took 39 seconds. So the download and the player ask for pieces of 8 MB.
 - **Video files can be added to a video** in the timeline, not only audio files.
-- **Step 2, recording from the camera**, comes after these, because Joshy asked for YouTube and the timeline first.
+- **Recording from the camera** is dropped. Joshy did not want it any more.
+- **Crop.** Joshy asked for this, to get rid of black bars. A button in the timeline of a video puts a frame around what is kept. When the
+  picture has black bars, the frame starts without them. What is left fits in the same box in the camera, so it gets bigger. The crop is
+  stored with each clip, and for now it is the same for all clips of one file.
 
 ## Not in this version
 

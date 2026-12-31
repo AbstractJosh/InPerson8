@@ -90,9 +90,13 @@
       <span class="gap"></span>
       <button id="add-audio" type="button">Add audio</button>
       <button id="add-lane" type="button">Add lane</button>
+      <button id="crop" type="button" title="Cut off the edges of the picture. Black bars are found by themselves">Crop</button>
       <div id="clip-knobs" class="clip-knobs off"></div>
     </div>
-    <div id="screen" role="img" aria-label="The picture at the playhead" hidden></div>
+    <div id="screen" hidden>
+      <!-- Over the picture while it is being cropped -->
+      <div id="cropping" tabindex="0" role="group" aria-label="The part of the picture to keep. The arrow keys move it, and with Shift its right and bottom sides" title="Drag a side, a corner, or all of it. Double-click to keep the whole picture" hidden><i class="corner"></i><i class="corner"></i><i class="corner"></i><i class="corner"></i></div>
+    </div>
     <div class="timeline" data-lanes="1">
       <div id="heads" class="lane-heads"></div>
       <div id="scroller" class="scroller">

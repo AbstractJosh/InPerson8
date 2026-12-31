@@ -21,6 +21,48 @@ function coverOf({ width, height }) {
 const moved = (place, right, down) => ({ ...place, x: within(place.x + right, 0, 1), y: within(place.y + down, 0, 1) });
 const resized = (place, times) => ({ ...place, size: within(place.size * times, 0.1, 1) });
 
+// ---- Cropping: the part of a picture that is used, as parts of its width and height ----
+
+const WHOLE = { x: 0, y: 0, width: 1, height: 1 };
+
+// That part in pixels.
+const cropOf = ({ x, y, width: wide, height: high } = WHOLE, { width, height }) => ({ x: x * width, y: y * height, width: wide * width, height: high * height });
+
+// Moves the left or top side (-1), the right or bottom side (1), or both (0). At least a twentieth of the picture is left.
+function slide(from, length, side, by) {
+  if (side < 0) {
+    const to = within(from + by, 0, from + length - 0.05);
+    return [to, from + length - to];
+  }
+  return side > 0 ? [from, within(length + by, 0.05, 1 - from)] : [within(from + by, 0, 1 - length), length];
+}
+
+function recropped({ x, y, width, height }, [across, down], right, low) {
+  const [left, wide] = slide(x, width, across, across || !down ? right : 0);
+  const [top, high] = slide(y, height, down, down || !across ? low : 0);
+  return { x: left, y: top, width: wide, height: high };
+}
+
+// The crop that takes away the black bars around a picture, or null when it has none.
+function withoutBars({ data, width, height }) {
+  const isLit = (x, y) => {
+    const at = (y * width + x) * 4;
+    return Math.max(data[at], data[at + 1], data[at + 2]) > 32;
+  };
+  // Whether a line is part of the picture. A few lit pixels can be noise.
+  const row = (y) => { let lit = 0; for (let x = 0; x < width; x++) lit += isLit(x, y); return lit > width / 100; };
+  const column = (x) => { let lit = 0; for (let y = 0; y < height; y++) lit += isLit(x, y); return lit > height / 100; };
+  const range = (length, isPicture) => {
+    let [from, to] = [0, length];
+    while (from < to && !isPicture(from)) from++;
+    while (to > from && !isPicture(to - 1)) to--;
+    return [from && from + 2, to < length ? to - 2 : to]; // the edge of a bar is not sharp
+  };
+  const [[left, right], [top, bottom]] = [range(width, column), range(height, row)];
+  if (right - left < width / 20 || bottom - top < height / 20 || (right - left === width && bottom - top === height)) return null;
+  return { x: left / width, y: top / height, width: (right - left) / width, height: (bottom - top) / height };
+}
+
 // From red, green, blue and alpha to NV12: the brightness of every pixel, then the color of every second one in every second row.
 function toNV12(pixels, width, height, out) {
   const colors = new Uint32Array(pixels.buffer, pixels.byteOffset, width * height); // four bytes at once is much faster
@@ -87,4 +129,4 @@ function cutOut(pixels, { blueness, redness }) {
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { backdropOf, boxOf, CENTER, coverOf, cutOut, FRAME, moved, resized, toNV12 };
+if (typeof module !== 'undefined') module.exports = { backdropOf, boxOf, CENTER, coverOf, cropOf, cutOut, FRAME, moved, recropped, resized, toNV12, withoutBars };

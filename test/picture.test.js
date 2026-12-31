@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { backdropOf, boxOf, CENTER, coverOf, cutOut, FRAME, moved, resized, toNV12 } = require('../ui/picture');
+const { backdropOf, boxOf, CENTER, coverOf, cropOf, cutOut, FRAME, moved, recropped, resized, toNV12, withoutBars } = require('../ui/picture');
 
 test('a video fits in its box and keeps its shape', () => {
   assert.deepEqual(FRAME, { width: 1280, height: 720 });
@@ -86,4 +86,53 @@ test('a green screen that is brighter in the middle than along the edges goes to
     cutOut(pixels, color);
     assert.deepEqual([...pixels], [...pixel, 255], pixel.join());
   }
+});
+
+// ---- Cropping ----
+
+const round = (crop) => crop && Object.fromEntries(Object.entries(crop).map(([name, value]) => [name, +value.toFixed(3)]));
+
+test('a crop is a part of the picture, and without one it is all of it', () => {
+  assert.deepEqual(cropOf(undefined, { width: 1280, height: 720 }), { x: 0, y: 0, width: 1280, height: 720 });
+  assert.deepEqual(cropOf({ x: 0.25, y: 0.1, width: 0.5, height: 0.8 }, { width: 1280, height: 720 }), { x: 320, y: 72, width: 640, height: 576 });
+});
+
+test('dragging a side of a crop moves that side only, and the middle moves all of it', () => {
+  const crop = { x: 0.2, y: 0.2, width: 0.6, height: 0.6 };
+  assert.deepEqual(round(recropped(crop, [-1, 0], 0.1, 0.3)), { x: 0.3, y: 0.2, width: 0.5, height: 0.6 });
+  assert.deepEqual(round(recropped(crop, [1, 1], 0.1, -0.1)), { x: 0.2, y: 0.2, width: 0.7, height: 0.5 });
+  assert.deepEqual(round(recropped(crop, [0, -1], 0.1, -0.1)), { x: 0.2, y: 0.1, width: 0.6, height: 0.7 });
+  assert.deepEqual(round(recropped(crop, [0, 0], 0.1, -0.1)), { x: 0.3, y: 0.1, width: 0.6, height: 0.6 });
+});
+
+test('a crop stays in the picture, and something is left of it', () => {
+  const crop = { x: 0.2, y: 0.2, width: 0.6, height: 0.6 };
+  assert.deepEqual(round(recropped(crop, [-1, -1], -5, -5)), { x: 0, y: 0, width: 0.8, height: 0.8 });
+  assert.deepEqual(round(recropped(crop, [1, 1], 5, 5)), { x: 0.2, y: 0.2, width: 0.8, height: 0.8 });
+  assert.deepEqual(round(recropped(crop, [-1, 1], 5, -5)), { x: 0.75, y: 0.2, width: 0.05, height: 0.05 });
+  assert.deepEqual(round(recropped(crop, [0, 0], 5, -5)), { x: 0.4, y: 0, width: 0.6, height: 0.6 });
+});
+
+// A picture with black around the part from x, y. The black of a film is not quite black.
+function barred(width, height, box, color = [120, 90, 60]) {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const inside = x >= box.x && x < box.x + box.width && y >= box.y && y < box.y + box.height;
+      data.set([...(inside ? color : [(x * 7 + y) % 14, 6, 9]), 255], (y * width + x) * 4);
+    }
+  }
+  return { data, width, height };
+}
+
+test('black bars are found on any side', () => {
+  const near = (found, wanted) => Object.keys(wanted).forEach((name) => assert.ok(Math.abs(found[name] - wanted[name]) <= 0.025, JSON.stringify(found)));
+  near(withoutBars(barred(320, 180, { x: 0, y: 22, width: 320, height: 136 })), { x: 0, y: 0.122, width: 1, height: 0.756 });
+  near(withoutBars(barred(320, 180, { x: 110, y: 0, width: 100, height: 180 })), { x: 0.344, y: 0, width: 0.3125, height: 1 });
+  near(withoutBars(barred(320, 180, { x: 40, y: 0, width: 200, height: 90 })), { x: 0.125, y: 0, width: 0.625, height: 0.5 });
+});
+
+test('no bars, or nothing but black, is not cropped', () => {
+  assert.equal(withoutBars(barred(320, 180, { x: 0, y: 0, width: 320, height: 180 })), null);
+  assert.equal(withoutBars(barred(320, 180, { x: 0, y: 0, width: 0, height: 0 })), null);
 });

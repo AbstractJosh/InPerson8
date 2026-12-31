@@ -221,3 +221,14 @@ test('a video remembers whether it loops, and whether its green background is go
     assert.throws(() => library.saveSound({ ...video, [name]: 'yes' }));
   }
 });
+
+test('a picture can be cropped, but not to something outside it', () => {
+  const library = createLibrary({ dir: folder() });
+  const files = [library.store(bytes, 'wav', true), library.store(bytes, 'mp4', true)];
+  const cropped = (crop) => { const video = videoOf(...files); return { ...video, clips: video.clips.map((clip) => ({ ...clip, picture: { ...clip.picture, crop } })) }; };
+  const crop = { x: 0.1, y: 0.2, width: 0.9, height: 0.5 };
+  library.saveSound(cropped(crop));
+  assert.deepEqual(library.get().videos[0].clips[0].picture.crop, crop);
+  library.saveSound(cropped(undefined));
+  for (const wrong of [null, {}, { ...crop, x: 0.2 }, { ...crop, height: 0 }, { ...crop, y: -0.1 }, { ...crop, width: '1' }]) assert.throws(() => library.saveSound(cropped(wrong)), /not valid/, JSON.stringify(wrong));
+});

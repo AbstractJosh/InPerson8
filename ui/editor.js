@@ -29,7 +29,8 @@ const clipEls = new Map();
 
 // The picture at the playhead, when it is a video.
 const screenReel = createReel(() => { if (editing) draw(); });
-el('screen').append(...screenReel.films);
+el('screen').prepend(...screenReel.films);
+let cropping = false; // while the frame for that is over it
 
 // Only the user hears the editor. It never goes to the virtual mic.
 const speakers = new AudioContext({ sampleRate: RATE });
@@ -249,8 +250,23 @@ function draw() {
 
 function showPicture() {
   screenReel.set(edit.clips);
-  const { film } = screenReel.at(now(), { playing: Boolean(playing) }) ?? {};
+  const { film, crop = WHOLE } = screenReel.at(now(), { playing: Boolean(playing) }) ?? {};
   for (const each of screenReel.films) each.classList.toggle('shown', each === film);
+  el('cropping').hidden = !cropping || !film?.videoWidth;
+  if (!film) return;
+  const sides = [crop.y, 1 - crop.x - crop.width, 1 - crop.y - crop.height, crop.x];
+  film.style.objectViewBox = cropping ? '' : `inset(${sides.map((side) => `${Math.max(0, side) * 100}%`).join(' ')})`;
+  if (!cropping) return;
+  const { left, top, width, height } = filmBox(film);
+  Object.assign(el('cropping').style, { left: `${left + crop.x * width}px`, top: `${top + crop.y * height}px`, width: `${crop.width * width}px`, height: `${crop.height * height}px` });
+}
+
+// Where the whole picture of a film is on the screen.
+function filmBox({ videoWidth, videoHeight }) {
+  const { clientWidth, clientHeight } = el('screen');
+  const scale = Math.min(clientWidth / videoWidth, clientHeight / videoHeight);
+  const [width, height] = [videoWidth * scale, videoHeight * scale];
+  return { left: (clientWidth - width) / 2, top: (clientHeight - height) / 2, width, height };
 }
 
 function showEditor() {
@@ -309,6 +325,8 @@ function showEditor() {
   el('select').ariaPressed = tool === 'select';
   el('razor').ariaPressed = tool === 'razor';
   el('snap').ariaPressed = snapping;
+  el('crop').ariaPressed = cropping;
+  el('crop').disabled = !clips.some(({ picture }) => picture);
   el('scroller').dataset.tool = tool;
   el('undo').disabled = !past.length;
   el('redo').disabled = !future.length;
@@ -367,6 +385,84 @@ const clipKnobs = [
   addClipKnob('Pitch', { of: (turn) => ({ pitch: pitchOf(turn) }), turnOf: ({ pitch }) => pitch / 24 + 0.5, text: (turn) => `${signed(pitchOf(turn))} semitones` }),
   addClipKnob('Volume', { of: (turn) => ({ gain: gainOf(turn) }), turnOf: ({ gain }) => Math.sqrt(gain) / 2, text: (turn) => (turn ? `${Math.round(20 * Math.log10(gainOf(turn))) || 0}dB` : 'Off') }),
 ];
+
+// ---- Cropping: a frame over the picture, around what is kept ----
+
+const seenClip = () => shownAt(edit.clips, now()) ?? shownAt(edit.clips, now() - 0.02); // the very end still shows the last one
+const seenFilm = () => document.querySelector('#screen .shown');
+
+// Crops the picture that is seen, in every clip that has it.
+// ponytail: so two clips of one video cannot have different crops. The clips can store that, once people ask for it.
+function withCrop(crop) {
+  const { file } = seenClip().picture;
+  const isWhole = crop.width > 0.999 && crop.height > 0.999;
+  return edit.clips.map((clip) => (clip.picture?.file === file ? { ...clip, picture: { ...clip.picture, crop: isWhole ? undefined : crop } } : clip));
+}
+
+// The black bars in the picture that is seen, as a crop without them. Waits until that picture is there.
+async function findBars() {
+  const film = seenFilm();
+  const context = new OffscreenCanvas(film.videoWidth || 1, film.videoHeight || 1).getContext('2d', { willReadFrequently: true });
+  for (let tries = 0; tries < 100; tries++) {
+    if (film.readyState >= 2 && !film.seeking) {
+      Object.assign(context.canvas, { width: film.videoWidth, height: film.videoHeight });
+      context.drawImage(film, 0, 0);
+      const pixels = context.getImageData(0, 0, film.videoWidth, film.videoHeight);
+      if (pixels.data[3]) return withoutBars(pixels); // else nothing was drawn yet
+    }
+    await new Promise((resolve) => { setTimeout(resolve, 20); });
+  }
+  return null;
+}
+
+async function toggleCrop() {
+  cropping = !cropping;
+  if (!cropping) return showEditor();
+  if (!seenClip()) seek(Math.min(...shotsOf(edit.clips).map(({ from }) => from)));
+  showEditor();
+  el('cropping').focus();
+  const { id, picture } = seenClip();
+  if (picture.crop) return;
+  const bars = await findBars();
+  if (bars && cropping && !drag && seenClip()?.id === id && !seenClip().picture.crop) change({ clips: withCrop(bars) });
+}
+
+// Which sides are under the pointer: [-1, 0] is the left one, [1, 1] the corner at the bottom right, [0, 0] none.
+function sidesAt({ clientX, clientY }) {
+  const { left, right, top, bottom } = el('cropping').getBoundingClientRect();
+  const side = (at, from, to) => {
+    const reach = Math.min(14, (to - from) / 3);
+    return at < from + reach ? -1 : at > to - reach ? 1 : 0;
+  };
+  return [side(clientX, left, right), side(clientY, top, bottom)];
+}
+
+el('cropping').addEventListener('pointerdown', (event) => {
+  if (event.button !== 0) return;
+  pause();
+  el('cropping').setPointerCapture(event.pointerId);
+  drag = { sides: sidesAt(event), crop: seenClip().picture.crop ?? WHOLE, x: event.clientX, y: event.clientY, before: edit };
+});
+el('cropping').addEventListener('pointermove', (event) => {
+  if (!drag) {
+    const [across, down] = sidesAt(event);
+    el('cropping').style.cursor = across && down ? (across === down ? 'nwse-resize' : 'nesw-resize') : across ? 'ew-resize' : down ? 'ns-resize' : 'move';
+    return;
+  }
+  const { width, height } = filmBox(seenFilm());
+  edit = drag.before;
+  edit = { ...edit, clips: withCrop(recropped(drag.crop, drag.sides, (event.clientX - drag.x) / width, (event.clientY - drag.y) / height)) };
+  draw();
+});
+el('cropping').addEventListener('lostpointercapture', endDrag);
+el('cropping').addEventListener('dblclick', () => change({ clips: withCrop(WHOLE) }));
+el('cropping').addEventListener('keydown', (event) => {
+  const [right, down] = { ArrowLeft: [-0.01, 0], ArrowRight: [0.01, 0], ArrowUp: [0, -0.01], ArrowDown: [0, 0.01] }[event.key] ?? [];
+  if (right === undefined || drag) return;
+  event.preventDefault();
+  const sides = event.shiftKey ? [Math.abs(Math.sign(right)), Math.abs(Math.sign(down))] : [0, 0];
+  change({ clips: withCrop(recropped(seenClip().picture.crop ?? WHOLE, sides, right, down)) });
+});
 
 // ---- The pointer ----
 
@@ -434,14 +530,16 @@ el('scroller').addEventListener('pointermove', (event) => {
   showEditor();
 });
 
-el('scroller').addEventListener('lostpointercapture', () => {
+// What was dragged becomes one change.
+function endDrag() {
   const { before } = drag ?? {};
   drag = null;
   if (!before || before === edit) return;
   const next = edit;
   edit = before;
   change(next);
-});
+}
+el('scroller').addEventListener('lostpointercapture', endDrag);
 
 el('scroller').addEventListener('wheel', (event) => {
   event.preventDefault();
@@ -466,6 +564,7 @@ const actions = {
   play: () => (playing ? pause() : play()),
   delete: (event) => erase(event.shiftKey),
   'add-audio': () => el('files').click(),
+  crop: toggleCrop,
   'add-lane': () => change({ lanes: Math.min(MOST_LANES, edit.lanes + 1) }),
   save: () => save(false),
   'save-new': () => save(true),
@@ -496,7 +595,7 @@ document.addEventListener('keydown', (event) => {
     if (['Enter', 'Escape'].includes(event.key)) el('title').blur();
     return;
   }
-  if (event.target.matches('[role="slider"], input') && /^(Arrow|Page|Home|End)/.test(event.key)) return; // it turns with these
+  if (event.target.matches('[role="slider"], input, #cropping') && /^(Arrow|Page|Home|End)/.test(event.key)) return; // it turns with these
   const { ctrlKey, shiftKey } = event;
   const key = `${ctrlKey ? 'Ctrl+' : ''}${event.key.length === 1 ? event.key.toLowerCase() : event.key}`;
   const work = {
@@ -506,7 +605,7 @@ document.addEventListener('keydown', (event) => {
     'Ctrl+z': shiftKey ? redo : undo, 'Ctrl+y': redo, 'Ctrl+s': () => save(false),
     'Ctrl+a': () => { selected = edit.clips.map(({ id }) => id); showEditor(); },
     Delete: () => erase(shiftKey), Backspace: () => erase(shiftKey),
-    Escape: () => { selected = []; showEditor(); },
+    Escape: () => { if (cropping) return toggleCrop(); selected = []; showEditor(); },
     Home: () => seek(0), End: () => seek(duration(edit.clips)),
     ArrowLeft: () => seek(now() - (shiftKey ? 0.5 : 0.05)), ArrowRight: () => seek(now() + (shiftKey ? 0.5 : 0.05)),
     ArrowUp: () => seek(Math.max(0, ...snapPoints().filter((time) => time < now() - 0.001))),
@@ -531,9 +630,9 @@ async function openEditor(id) {
   files.forEach((buffer, file) => keep(file, buffer));
   editing = id;
   edit = saved = { lanes, clips: clips.filter(({ file }) => files.has(file)).map((clip) => ({ ...clip, pitch: clip.pitch ?? 0 })) };
-  [past, future, selected, tool, playhead] = [[], [], [], 'select', 0];
+  [past, future, selected, tool, playhead, cropping] = [[], [], [], 'select', 0, false];
   const what = isVideo() ? 'video' : 'sound';
-  el('screen').hidden = !isVideo();
+  el('screen').hidden = el('crop').hidden = !isVideo();
   el('add-audio').textContent = isVideo() ? 'Add files' : 'Add audio';
   el('empty').textContent = isVideo() ? 'Drop videos or audio here, or press Add files' : 'Drop audio here, or press Add audio';
   el('save-new').textContent = `Save as new ${what}`;

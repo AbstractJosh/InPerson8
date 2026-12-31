@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { cut, dock, drop, duration, move, plan, remove, removeLane, shotsOf, snap, snapMove, trim } = require('../ui/timeline');
+const { cut, dock, drop, duration, move, plan, remove, removeLane, shotsOf, shownAt, snap, snapMove, trim } = require('../ui/timeline');
 
 const clip = (id, start, length, more = {}) => ({ id, file: 'a.wav', lane: 0, start, in: 0, out: length, gain: 1, ...more });
 // What matters about a clip, in order of place: lane, start, in, out
@@ -129,4 +129,18 @@ test('the picture of the top lane is shown, sound has none, and a gap is a gap',
     { file: 'a.mp4', at: 0, from: 0, to: 2 }, { file: 'b.mp4', at: 0, from: 2, to: 5 }, { file: 'a.mp4', at: 5, from: 5, to: 8 }, { file: 'c.mp4', at: 0, from: 10, to: 11 },
   ]);
   assert.deepEqual(shotsOf([music]), []);
+});
+
+test('a cropped picture is a shot of its own', () => {
+  const crop = { x: 0, y: 0.1, width: 1, height: 0.8 };
+  const [first, second] = cut([film('a', 0, 0, 8)], 3);
+  const cropped = (clip, how) => ({ ...clip, picture: { ...clip.picture, crop: how } });
+  assert.deepEqual(shotsOf([first, cropped(second, crop)]), [{ file: 'a.mp4', at: 0, from: 0, to: 3 }, { file: 'a.mp4', at: 3, from: 3, to: 8, crop }]);
+  assert.deepEqual(shotsOf([cropped(first, crop), cropped(second, { ...crop })]), [{ file: 'a.mp4', at: 0, from: 0, to: 8, crop }]);
+});
+
+test('the clip that is seen is the top one with a picture', () => {
+  const music = { id: 'm', file: 'm.mp3', lane: 0, start: 0, in: 0, out: 20 };
+  const [low, high] = [film('a', 0, 0, 8, { lane: 2 }), film('b', 2, 0, 3, { lane: 1 })];
+  assert.deepEqual([0, 2, 4.9, 5, 8].map((time) => shownAt([music, low, high], time)?.id), ['a0', 'b2', 'b2', 'a0', undefined]);
 });

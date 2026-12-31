@@ -25,7 +25,8 @@ const SETTINGS = {
 };
 
 // `shift` is how much later a moment has its picture than its sound, each in its own file.
-const isPicture = (picture) => FILE.test(picture?.file) && number(-1e5, 1e5)(picture.shift);
+const isCrop = (crop) => [crop?.x, crop?.y].every(number(0, 1)) && [crop.width, crop.height].every(number(0.01, 1)) && crop.x + crop.width < 1.001 && crop.y + crop.height < 1.001;
+const isPicture = (picture) => FILE.test(picture?.file) && number(-1e5, 1e5)(picture.shift) && (picture.crop === undefined || isCrop(picture.crop));
 const isPlace = (place) => number(0, 1)(place?.x) && number(0, 1)(place.y) && number(0.1, 1)(place.size);
 const isClip = (lanes) => (clip) => isText(36)(clip?.id) && FILE.test(clip.file) && Number.isInteger(clip.lane) && number(0, lanes - 1)(clip.lane)
   && number(0, 1e5)(clip.start) && number(0, 1e5)(clip.in) && number(0, 1e5)(clip.out) && clip.out > clip.in && number(0, 4)(clip.gain)

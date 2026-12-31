@@ -101,6 +101,9 @@ A video has its picture above the timeline, and every change to a clip changes i
 and audio files to it. Where clips with a picture overlap, the top lane is the one you see. Where there is none, other people see only your
 webcam.
 
+**Crop** cuts off the edges of the picture. It finds black bars by itself. Drag the sides, the corners or all of the frame to change what is
+kept, and double-click it to keep the whole picture. A crop counts for every clip of that video.
+
 The knobs at the top right are for the selected clips. **Pitch** goes from an octave down to an octave up, in semitones, and the clip keeps
 its length. To change only a part, cut the clip on both sides of it first. **Volume** makes a clip quieter or louder. Double-click a knob
 to put it back.

@@ -62,7 +62,9 @@ function createReel(onSeeked = () => {}) {
       if (clips === next) return;
       clips = next;
       const found = shotsOf(clips);
-      if (JSON.stringify(found) !== JSON.stringify(shots)) start(found);
+      const places = (list) => JSON.stringify(list.map(({ crop, ...shot }) => shot));
+      if (places(found) !== places(shots)) return start(found);
+      found.forEach(({ crop }, i) => { shots[i].crop = crop; }); // which the films have nothing to do with
     },
 
     // Goes to the start, and waits until the picture there can play.
@@ -75,7 +77,7 @@ function createReel(onSeeked = () => {}) {
       await cue(film, addressOf(shot.file), shot.at, 3, PATIENCE);
     },
 
-    // What to show at `time`: { film, file }, or null when there is no picture then. Asked again and again while it plays.
+    // What to show at `time`: { film, file, crop }, or null when there is no picture then. Asked again and again while it plays.
     at(time, { playing = true, loop = false } = {}) {
       const shot = shotAt(time);
       if (playing && time < last - LATE) film.shot = null; // a loop went back to its start, where the other film waits
@@ -97,7 +99,7 @@ function createReel(onSeeked = () => {}) {
       }
       const next = playing && (shots.find(({ from }) => from > time) ?? (loop && shots[0]));
       if (next && other.shot !== next) aim(other, next, next.from);
-      return shot ? { film, file: shot.file } : null;
+      return shot ? { film, file: shot.file, crop: shot.crop } : null;
     },
 
     rest,

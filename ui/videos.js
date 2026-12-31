@@ -56,8 +56,8 @@ async function playVideo(id) {
   mixer.play(id, buffer, video.volume, video.loop);
   camera.show(() => {
     const { place, cutOut: isCut, loop } = soundOf(id);
-    const { film, file } = reel.at(mixer.progress(id) * buffer.duration, { loop }) ?? {};
-    return { element: film, place: placed?.id === id ? placed.place : place, backdrop: isCut && panels.get(id).backdrops.get(file) };
+    const { film, file, crop } = reel.at(mixer.progress(id) * buffer.duration, { loop }) ?? {};
+    return { element: film, crop, place: placed?.id === id ? placed.place : place, backdrop: isCut && panels.get(id).backdrops.get(file) };
   });
 }
 
@@ -160,7 +160,11 @@ async function lookAt(clips) {
   const stills = await Promise.all(firsts.map(stillOf));
   const greens = stills.map(withoutGreen);
   const found = greens.some((one) => one?.sure) ? greens.map((one) => (one?.sure ? one : null)) : greens; // grass stays next to a green screen
-  return { still: stills[0], cut: found[0]?.cut, backdrops: new Map(firsts.flatMap(({ file }, i) => (found[i] ? [[file, found[i].backdrop]] : []))) };
+  const cropped = (image) => { // after looking for the green, because the edges tell about that
+    const { x, y, width, height } = cropOf(firsts[0].crop, image);
+    return createImageBitmap(image, x, y, width, height);
+  };
+  return { still: stills[0] && await cropped(stills[0]), cut: found[0] && await cropped(found[0].cut), backdrops: new Map(firsts.flatMap(({ file }, i) => (found[i] ? [[file, found[i].backdrop]] : []))) };
 }
 
 // What a panel shows of its video.

@@ -100,7 +100,12 @@ function plan(clips, from) {
   });
 }
 
-// What to show, in order: parts with one picture and no break in it, each from second `at` of its `file`. The top lane covers the others.
+// The clip that is seen at `time`: the top one with a picture.
+const shownAt = (clips, time) => clips
+  .filter((clip) => clip.picture && clip.start <= time && end(clip) > time)
+  .reduce((top, clip) => (top && top.lane < clip.lane ? top : clip), undefined);
+
+// What to show, in order: parts with one picture and no break in it, each from second `at` of its `file`, and which part of it if it is cropped.
 function shotsOf(clips) {
   const pictures = clips.filter(({ picture }) => picture);
   const times = [...new Set(pictures.flatMap((clip) => [clip.start, end(clip)]))].sort((a, b) => a - b);
@@ -108,13 +113,14 @@ function shotsOf(clips) {
   times.slice(1).forEach((to, i) => {
     const from = times[i];
     if (to - from < NEAR) return;
-    const there = pictures.filter((clip) => clip.start < to - NEAR && end(clip) > from + NEAR);
-    if (!there.length) return;
-    const { picture: { file, shift }, start, in: first } = there.reduce((top, clip) => (clip.lane < top.lane ? clip : top));
+    const seen = shownAt(pictures, (from + to) / 2);
+    if (!seen) return;
+    const { picture: { file, shift, crop }, start, in: first } = seen;
     const at = first + shift + from - start;
     const before = shots.at(-1);
-    if (before?.file === file && Math.abs(before.to - from) < NEAR && Math.abs(before.at + from - before.from - at) < NEAR) before.to = to; // cut, but nothing was taken away
-    else shots.push({ file, at, from, to });
+    const isSame = before?.file === file && JSON.stringify(before.crop) === JSON.stringify(crop) && Math.abs(before.to - from) < NEAR && Math.abs(before.at + from - before.from - at) < NEAR;
+    if (isSame) before.to = to; // cut, but nothing was taken away
+    else shots.push({ file, at, from, to, ...(crop && { crop }) });
   });
   return shots;
 }
@@ -166,4 +172,4 @@ function render(clips, buffers, sampleRate = 48000) {
   return context.startRendering();
 }
 
-if (typeof module !== 'undefined') module.exports = { cut, dock, drop, duration, end, move, plan, remove, removeLane, shotsOf, snap, snapMove, trim };
+if (typeof module !== 'undefined') module.exports = { cut, dock, drop, duration, end, move, plan, remove, removeLane, shotsOf, shownAt, snap, snapMove, trim };

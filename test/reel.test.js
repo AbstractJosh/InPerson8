@@ -92,3 +92,16 @@ test('in a loop, a picture that begins after the sound is ready in every round',
   const look = reel.at(2, { loop: true });
   assert.deepEqual([look.film === waiting, look.film.seeks], [true, seeks]);
 });
+
+test('a crop comes with the picture, and changing it does not move the film', () => {
+  const reel = createReel();
+  const cropped = (x) => [film('a', 0, 10, 13, { picture: { file: 'a.mp4', shift: 0, crop: { x, y: 0, width: 0.5, height: 1 } } })];
+  reel.set(cropped(0.1));
+  const look = reel.at(1);
+  assert.equal(look.crop.x, 0.1);
+  look.film.currentTime = 11.05; // it plays, not quite in step
+  const { seeks } = look.film;
+  reel.set(cropped(0.2));
+  const next = reel.at(1);
+  assert.deepEqual([next.film === look.film, next.crop.x, next.film.seeks], [true, 0.2, seeks]);
+});
