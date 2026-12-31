@@ -43,11 +43,11 @@ that app first.
 - **Add a sound** with the **+** panel. **From file** takes MP3, WAV, OGG, Opus, FLAC, M4A, and the sound of MP4 and WebM videos, up to
   15 minutes each. InPerson8 keeps its own copy. You can also drop files on the window.
 - **From recording** records up to 30 seconds from your microphone. The recording becomes a sound like any other.
-- **From YouTube** searches YouTube, or takes a link to a video. Press **Listen** to watch and hear a video first. Only you hear it, as loud as it
-  will be on the board. A video of up to a minute has an **Add** button, which adds all of it. In a longer one, find the part you want and
-  press **Pin**: InPerson8 adds the 30 seconds before and after it and opens them in the timeline. The first time, InPerson8 downloads
-  the two programs it needs for this, 26 MB. YouTube's terms do not allow downloading without permission, so use it for videos that you
-  may use.
+- **From YouTube** searches YouTube, or takes a link to a video. Press **Listen** to see and hear a video first (on the video board,
+  **Watch**). Only you hear it, as loud as it will be on the board. A video of up to a minute has an **Add** button, which adds all of it.
+  In a longer one, find the part you want and press **Pin**: InPerson8 adds the 30 seconds before and after it and opens them in the
+  timeline. The first time, InPerson8 downloads the two programs it needs for this, 26 MB. YouTube's terms do not allow downloading without
+  permission, so use it for videos that you may use.
 - **Volume:** drag a knob up or down, scroll on it, or double-click to put it back. The knob at the bottom is the master volume. It
   does not change your voice.
 - **Click a name** to rename the sound.
