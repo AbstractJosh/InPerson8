@@ -63,6 +63,8 @@ that app first.
 
 **Video board** at the top opens it. The shortcuts of your sounds work there too, and those of your videos on the soundboard.
 
+![The video board: a dancing cactus plays over the picture of the webcam, with a panel for each video below](docs/videos.png)
+
 - **Add a video** with the **+** panel, or drop it on the window. **From file** takes MP4, WebM and whatever else Chrome can play, up to
   15 minutes and 500 MB each. **From YouTube** works like it does for sounds, and adds videos with their picture, at up to 720p.
 - **The picture at the top** is what other people see while the camera is on. Without it, videos play in InPerson8 only.
@@ -80,7 +82,7 @@ The welcome screen greets you with a different name every time. To see your own,
 
 ## The timeline
 
-![The editor: two lanes with clips, a playhead and the tools](docs/editor.png)
+![The editor: a video being cropped, above two lanes with clips, a playhead and the tools](docs/editor.png)
 
 It works like the one in Premiere Pro, with one lane until you add more (up to 8). Nothing you do changes the original file. Only you
 hear the editor.
