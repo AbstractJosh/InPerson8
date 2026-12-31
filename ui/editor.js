@@ -207,6 +207,7 @@ function draw() {
   const canvas = el('drawing');
   const [wide, high] = [Math.round(width * devicePixelRatio), Math.round(height * devicePixelRatio)];
   if (canvas.width !== wide || canvas.height !== high) Object.assign(canvas, { width: wide, height: high });
+  Object.assign(canvas.style, { width: `${width}px`, height: `${height}px` }); // else it is too large on a screen that Windows scales
   const context = canvas.getContext('2d');
   context.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
   context.clearRect(0, 0, width, height);
@@ -217,12 +218,12 @@ function draw() {
     const middle = RULER + clip.lane * LANE + LANE / 2 + 9 - scrollTop;
     const source = peaks.get(clip.file);
     if (!source) continue;
-    const perPixel = RATE / zoom;
+    const pixel = 1 / devicePixelRatio; // of the screen, else the wave gets stripes at 125% and 150%
     context.fillStyle = selected.includes(clip.id) ? '#f0c987' : '#b98f4c';
-    for (let x = Math.max(0, Math.ceil(left)); x < Math.min(width, right - 1); x++) {
-      const from = clip.in * RATE + (x - left) * perPixel;
-      const [low, top] = peakBetween(source, from, from + perPixel).map((level) => Math.max(-1, Math.min(1, level * clip.gain)) * (LANE / 2 - 16));
-      context.fillRect(x, middle - top, 1, Math.max(1, top - low));
+    for (let x = Math.max(0, Math.ceil(left / pixel) * pixel); x < Math.min(width, right - 1); x += pixel) {
+      const from = clip.in * RATE + (x - left) * RATE / zoom;
+      const [low, top] = peakBetween(source, from, from + pixel * RATE / zoom).map((level) => Math.max(-1, Math.min(1, level * clip.gain)) * (LANE / 2 - 16));
+      context.fillRect(x, middle - top, pixel, Math.max(1, top - low));
     }
   }
 
