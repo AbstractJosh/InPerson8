@@ -198,3 +198,13 @@ test('the user can choose a webcam, or none', () => {
   assert.equal(library.get().camera.label, 'USB Camera');
   assert.throws(() => library.set({ camera: 'USB Camera' }));
 });
+
+test('a video remembers whether it loops', () => {
+  const library = createLibrary({ dir: folder() });
+  const video = videoOf(library.store(bytes, 'wav'), library.store(bytes, 'mp4'));
+  library.saveSound({ ...video, loop: true });
+  assert.equal(library.get().videos[0].loop, true);
+  library.saveSound({ ...video, loop: false });
+  assert.deepEqual(library.get().videos, [video]); // nothing is kept about it
+  assert.throws(() => library.saveSound({ ...video, loop: 'yes' }));
+});

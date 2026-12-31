@@ -73,7 +73,11 @@ function pictureIn(file) {
   return new Promise((resolve) => {
     const video = document.createElement('video');
     const done = (seconds) => {
-      URL.revokeObjectURL(video.src);
+      const address = video.src;
+      video.onerror = null;
+      video.removeAttribute('src');
+      video.load(); // closes the file
+      URL.revokeObjectURL(address);
       resolve(seconds);
     };
     video.onloadeddata = () => done(video.videoWidth ? (Number.isFinite(video.duration) ? video.duration : 0) : null);

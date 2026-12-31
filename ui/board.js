@@ -2,9 +2,11 @@
 const BARS = 40;
 
 let state = null;
-let view = 'board'; // or 'settings', 'editor' or 'youtube'
+const BOARDS = ['board', 'videos'];
+let view = 'board'; // or 'videos', 'settings', 'editor' or 'youtube'
+let tab = 'board'; // the one of BOARDS that Back goes to
 let devices = null;
-const panels = new Map(); // sound id -> { root, knob, clips, buffer, bars, broken }
+const panels = new Map(); // id of a sound or video -> { root, knob, clips, buffer, bars, still, broken }
 const mixer = createMixer({ onChange: showPlaying });
 
 // ---- The welcome ----
@@ -68,16 +70,19 @@ function showToast(text, action, work) {
 
 // While the board floats on top it has no keyboard, so that a click on it does not take that away from a game.
 let renaming = null; // the id of the sound whose name is being typed
-const tellKeyboard = () => app.send('keyboard', view !== 'board' || Boolean(renaming || recording));
+const tellKeyboard = () => app.send('keyboard', !BOARDS.includes(view) || Boolean(renaming || recording));
 
 // ---- Panels ----
 
-const soundOf = (id) => state.sounds.find((sound) => sound.id === id);
+const soundOf = (id) => [...state.sounds, ...state.videos].find((sound) => sound.id === id);
+const listOf = ({ place }) => (place ? state.videos : state.sounds);
 
 function press(id) {
   const panel = panels.get(id);
   const sound = soundOf(id);
-  if (panel?.buffer && sound) mixer.play(id, panel.buffer, sound.volume);
+  if (!panel?.buffer || !sound) return;
+  if (sound.place) playVideo(id);
+  else mixer.play(id, panel.buffer, sound.volume);
 }
 
 function createPanel(id) {
@@ -92,9 +97,13 @@ function createPanel(id) {
   find('.play').addEventListener('click', () => press(id));
   find('.stop').addEventListener('click', () => mixer.stop(id));
   find('.edit').addEventListener('click', () => openEditor(id));
+  find('.place').addEventListener('click', () => placeVideo(id));
+  find('.loop').addEventListener('click', () => toggleLoop(id));
+  find('.edit').hidden = Boolean(soundOf(id).place); // the timeline has no pictures yet
+  for (const part of ['.place', '.loop']) find(part).hidden = !soundOf(id).place;
   find('.delete').addEventListener('click', () => {
     const sound = soundOf(id);
-    const at = state.sounds.indexOf(sound);
+    const at = listOf(sound).indexOf(sound);
     run('remove-sound', id);
     showToast(`Deleted ${sound.name}`, 'Undo', () => run('save-sound', sound, at));
   });
@@ -150,11 +159,12 @@ async function loadSound(panel, { id, clips }) {
   panel.clips = key;
   try {
     const buffer = clips.length ? await render(clips, await loadFiles(clips)) : null;
+    const still = clips[0]?.picture ? await stillOf(clips[0]) : null;
     if (panel.clips !== key) return; // edited again meanwhile
     mixer.stop(id);
-    Object.assign(panel, { buffer, bars: buffer && barsOf(buffer), broken: !buffer });
+    Object.assign(panel, { buffer, still, bars: buffer && barsOf(buffer), broken: !buffer });
   } catch {
-    Object.assign(panel, { buffer: null, bars: null, broken: true });
+    Object.assign(panel, { buffer: null, still: null, bars: null, broken: true });
   }
   panel.root.classList.toggle('broken', panel.broken);
   panel.root.title = panel.broken ? 'This sound is empty or its file is missing' : '';
@@ -175,7 +185,7 @@ function barsOf(buffer) {
   return bars.map((peak) => peak / loudest);
 }
 
-function drawBars({ find, bars }, progress) {
+function drawBars({ find, bars, still }, progress) {
   const canvas = find('canvas');
   const { clientWidth: width, clientHeight: height } = canvas;
   canvas.width = width * devicePixelRatio;
@@ -183,6 +193,7 @@ function drawBars({ find, bars }, progress) {
   if (!bars) return;
   const context = canvas.getContext('2d');
   context.scale(devicePixelRatio, devicePixelRatio);
+  if (still) return drawStill(context, still, width, height, progress);
   const pitch = width / BARS;
   bars.forEach((level, bar) => {
     const tall = Math.max(2, level * height);
@@ -197,6 +208,7 @@ function showPlaying(id) {
   const panel = panels.get(id);
   if (!panel) return;
   const playing = mixer.progress(id) !== null;
+  if (!playing) hideVideo(id);
   panel.root.classList.toggle('playing', playing);
   panel.find('.stop').hidden = !playing;
   const wasMoving = panel.moving;
@@ -212,27 +224,30 @@ function showPlaying(id) {
 
 function showPanels() {
   for (const [id, panel] of panels) {
-    if (state.sounds.some((sound) => sound.id === id)) continue;
+    if (soundOf(id)) continue;
+    if (placed?.id === id) placeVideo(id); // which closes it
     mixer.stop(id);
     panel.root.remove();
     panels.delete(id);
   }
-  state.sounds.forEach((sound, at) => {
+  for (const [list, parent] of [[state.sounds, el('panels')], [state.videos, el('clips')]]) list.forEach((sound, at) => {
     if (!panels.has(sound.id)) panels.set(sound.id, createPanel(sound.id));
     const panel = panels.get(sound.id);
-    if (el('panels').children[at] !== panel.root) el('panels').insertBefore(panel.root, el('panels').children[at] ?? null);
+    if (parent.children[at] !== panel.root) parent.insertBefore(panel.root, parent.children[at] ?? null);
     const dead = state.deadKeys.includes(sound.keys);
     if (renaming !== sound.id) panel.find('.title').value = sound.name;
     showKeysOn(panel.find('.keys'), panel.find('kbd'), sound.keys);
     panel.find('kbd').classList.toggle('dead', dead);
     panel.find('.keys').title = dead ? 'Another app uses this shortcut. Set a different one' : 'Set a shortcut. Press again for none';
-    for (const [part, label] of [['.play', 'Play'], ['.stop', 'Stop'], ['.keys', 'Set a shortcut for'], ['.edit', 'Edit'], ['.delete', 'Delete']]) panel.find(part).ariaLabel = `${label} ${sound.name}`;
+    for (const [part, label] of [['.play', 'Play'], ['.stop', 'Stop'], ['.keys', 'Set a shortcut for'], ['.place', 'Place'], ['.loop', 'Loop'], ['.edit', 'Edit'], ['.delete', 'Delete']]) panel.find(part).ariaLabel = `${label} ${sound.name}`;
+    panel.find('.loop').ariaPressed = Boolean(sound.loop);
     panel.knob.set(sound.volume, `Volume of ${sound.name}`);
     loadSound(panel, sound);
   });
 }
 
-new ResizeObserver(() => { for (const [id, panel] of panels) drawBars(panel, mixer.progress(id)); }).observe(el('panels'));
+const resizing = new ResizeObserver(() => { for (const [id, panel] of panels) drawBars(panel, mixer.progress(id)); });
+for (const id of ['panels', 'clips']) resizing.observe(el(id));
 
 // ---- Adding, in the last panel ----
 
@@ -256,22 +271,27 @@ el('from-youtube').addEventListener('click', () => {
 document.addEventListener('pointerdown', (event) => { if (!el('choices').hidden && !el('choices').contains(event.target)) showAdd('plus'); });
 document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !el('choices').hidden) showAdd('plus'); });
 
-async function addFiles(files) {
+// `add` can bring something to tell the user. `last` is the panel after the newest one.
+async function addEach(files, last, add) {
   enter();
   const problems = [];
   document.body.classList.add('busy');
   for (const file of files) {
     try {
-      const added = await importFile(file);
-      await app.run('save-sound', { id: crypto.randomUUID(), name: added.name, keys: '', volume: NEW_VOLUME, lanes: 1, clips: [wholeFile(added)] });
+      const problem = await add(file);
+      if (problem) problems.push(problem);
     } catch (error) {
       problems.push(error.message);
     }
   }
   document.body.classList.remove('busy');
-  el('add').scrollIntoView({ block: 'nearest' }); // and with it the newest sound
+  last.scrollIntoView({ block: 'nearest' }); // and with it the newest one
   if (problems.length) showProblem(problems.join('. '));
 }
+const addFiles = (files) => addEach(files, el('add'), async (file) => {
+  const added = await importFile(file);
+  await app.run('save-sound', { id: crypto.randomUUID(), name: added.name, keys: '', volume: NEW_VOLUME, lanes: 1, clips: [wholeFile(added)] });
+});
 
 el('files').addEventListener('change', () => {
   const files = [...el('files').files];
@@ -288,7 +308,7 @@ document.addEventListener('drop', (event) => {
   event.preventDefault();
   document.body.classList.remove('dropping');
   const files = [...event.dataTransfer.files];
-  if (!editing) return addFiles(files);
+  if (!editing) return view === 'videos' ? addVideos(files) : addFiles(files);
   const { time, lane } = pointAt(event);
   addClips(files, snapped(time, snapPoints()), lane);
 });
@@ -494,6 +514,7 @@ function show(next) {
   state = next;
   if (!before) greet();
   document.body.dataset.view = view;
+  for (const name of BOARDS) el(`tab-${name}`).ariaPressed = name === view;
   el('pin').ariaPressed = state.pinned;
   masterKnob.set(state.master);
   setMaster(state.master);
@@ -507,6 +528,7 @@ function show(next) {
 
 function go(to) {
   view = to;
+  if (BOARDS.includes(to)) tab = to;
   if (take) take.stop(); // it could not be seen any more
   hush();
   showProblem();
@@ -520,11 +542,12 @@ el('name').addEventListener('change', () => run('set', { name: el('name').value.
 el('name').addEventListener('keydown', (event) => { if (event.key === 'Enter') el('name').blur(); });
 el('to-settings').addEventListener('click', () => go('settings'));
 el('mic-state').addEventListener('click', () => go('settings'));
-el('back').addEventListener('click', () => (editing ? leaveEditor() : go('board')));
+el('back').addEventListener('click', () => (editing ? leaveEditor() : go(tab)));
+for (const name of BOARDS) el(`tab-${name}`).addEventListener('click', () => go(name));
 el('pin').addEventListener('click', () => run('set', { pinned: !state.pinned }));
 el('minimize').addEventListener('click', () => app.send('minimize'));
 el('close').addEventListener('click', () => app.send('close'));
-el('stop-all').addEventListener('click', () => mixer.stopAll());
+el('stop-all').addEventListener('click', stopEverything);
 function setMaster(master) {
   mixer.setMaster(master);
   preview.volume = loudness(master) * loudness(NEW_VOLUME); // as loud as the sound will be on the board
@@ -533,7 +556,7 @@ const masterKnob = createKnob({ label: 'Master volume', value: 0.8, reset: 0.8, 
 document.querySelector('.master').append(masterKnob);
 
 app.on('press', press);
-app.on('stop', () => mixer.stopAll());
+app.on('stop', stopEverything);
 app.on('state', show);
 // On its own: a whole new state every second would move the knob that the user is turning.
 app.on('update', (update) => {

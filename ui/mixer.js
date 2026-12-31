@@ -61,17 +61,18 @@ function createMixer({ onChange }) {
       for (const { context, master } of [ears, mic]) master.gain.setTargetAtTime(loudness(volume), context.currentTime, 0.01);
     },
 
-    play(id, buffer, volume) {
+    // With `loop` it goes on until it is stopped.
+    play(id, buffer, volume, loop = false) {
       stop(id);
       const parts = [ears, mic].map(({ context, master }) => {
         context.resume();
-        const source = new AudioBufferSourceNode(context, { buffer });
+        const source = new AudioBufferSourceNode(context, { buffer, loop });
         const gain = new GainNode(context, { gain: loudness(volume) });
         source.connect(gain).connect(master);
         source.start();
         return { source, gain };
       });
-      const sound = { parts, from: ears.context.currentTime, length: buffer.duration };
+      const sound = { parts, loop, from: ears.context.currentTime, length: buffer.duration };
       playing.set(id, sound);
       parts[0].source.onended = () => { if (playing.get(id) === sound) stop(id); };
       onChange(id);
@@ -81,10 +82,21 @@ function createMixer({ onChange }) {
     stopAll: () => [...playing.keys()].forEach(stop),
     setVolume: (id, volume) => playing.get(id)?.parts.forEach(({ gain }) => { gain.gain.value = loudness(volume); }),
 
+    // Without the loop, what plays goes on to its end.
+    setLoop(id, loop) {
+      const sound = playing.get(id);
+      if (!sound) return;
+      sound.from = ears.context.currentTime - this.progress(id) * sound.length; // only this round counts from now on
+      sound.loop = loop;
+      for (const { source } of sound.parts) source.loop = loop;
+    },
+
     // How far along a sound is, from 0 to 1, or null when it is not playing.
     progress(id) {
       const sound = playing.get(id);
-      return sound ? Math.min(1, (ears.context.currentTime - sound.from) / sound.length) : null;
+      if (!sound) return null;
+      const rounds = (ears.context.currentTime - sound.from) / sound.length;
+      return sound.loop ? rounds % 1 : Math.min(1, rounds);
     },
   };
 }

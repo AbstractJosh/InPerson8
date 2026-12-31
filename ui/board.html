@@ -21,6 +21,10 @@
   <header>
     <button id="back" class="icon" type="button" aria-label="Back" title="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
     <img src="mark.svg" alt="" width="35" height="28"><span class="name">InPerson8</span>
+    <nav id="tabs" aria-label="Boards">
+      <button id="tab-board" type="button">Soundboard</button>
+      <button id="tab-videos" type="button">Video board</button>
+    </nav>
     <input id="title" type="text" maxlength="80" aria-label="Name" title="Rename" autocomplete="off" spellcheck="false">
     <button id="to-settings" class="icon" type="button" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 5h-7M10 5H3M21 12h-9M8 12H3M21 19h-5M12 19H3M14 3v4M8 10v4M16 17v4"/></svg></button>
     <button id="pin" class="icon" type="button" aria-label="Keep on top" title="Keep on top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16v5M8 4h8M9 4v6l-3 4v2h12v-2l-3-4V4"/></svg></button>
@@ -51,6 +55,19 @@
         <button id="take-cancel" class="link" type="button">Cancel</button>
       </div>
     </div>
+  </main>
+
+  <main id="videos">
+    <div id="stage">
+      <div id="frame">
+        <canvas id="picture" width="1280" height="720" role="img" aria-label="What other people see"></canvas>
+        <!-- Over the picture, not in it, so that only the user sees it -->
+        <div id="placing" tabindex="0" role="group" aria-label="Place of the video. The arrow keys move it, plus and minus resize it" title="Drag it, or a corner. Double-click to put it back in the center" hidden>
+          <canvas aria-hidden="true"></canvas><i class="corner"></i><i class="corner"></i><i class="corner"></i><i class="corner"></i>
+        </div>
+      </div>
+    </div>
+    <div id="clips"><button id="add-video" type="button" aria-label="Add a video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="note">Or drop videos here</span></button></div>
   </main>
 
   <main id="editor">
@@ -145,6 +162,7 @@
   </dialog>
 
   <input id="files" type="file" accept="audio/*,video/mp4,video/webm,.flac,.opus,.m4a,.mkv,.mov" multiple hidden>
+  <input id="video-files" type="file" accept="video/*,.mkv,.mov" multiple hidden>
   <template id="video">
     <li class="video">
       <img alt="" width="96" height="54">
@@ -162,6 +180,8 @@
       <kbd></kbd>
       <div class="icons">
         <button class="icon keys" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="set" d="M3 6h18v12H3zM7 10h.01M12 10h.01M17 10h.01M8 14h8"/><path class="unset" d="M17 7L7 17M7 7l10 10"/></svg></button>
+        <button class="icon place" type="button" title="Put it somewhere else in the picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3z"/><path class="inner" d="M11 11h7v5h-7z"/></svg></button>
+        <button class="icon loop" type="button" title="Loop: play it until you press it again"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l3 3-3 3M20 6H8a4 4 0 0 0-4 4v1M7 21l-3-3 3-3M4 18h12a4 4 0 0 0 4-4v-1"/></svg></button>
         <button class="icon edit" type="button" title="Edit the audio"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></svg></button>
         <button class="icon delete" type="button" title="Delete"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></svg></button>
       </div>
@@ -179,6 +199,8 @@
   <script src="mixer.js"></script>
   <script src="recorder.js"></script>
   <script src="editor.js"></script>
+  <script src="camera.js"></script>
+  <script src="videos.js"></script>
   <script src="youtube.js"></script>
   <script src="board.js"></script>
 </body>
