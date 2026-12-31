@@ -1,6 +1,6 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
-const ACTIONS = ['state', 'set', 'save-sound', 'remove-sound', 'store', 'read', 'recording-keys', 'update', 'youtube-ready', 'youtube-tools', 'youtube-search', 'youtube-listen', 'youtube-part'];
+const ACTIONS = ['state', 'set', 'save-sound', 'remove-sound', 'store', 'read', 'copy', 'recording-keys', 'update', 'youtube-ready', 'youtube-tools', 'youtube-search', 'youtube-listen', 'youtube-part'];
 const SIGNALS = ['keyboard', 'busy', 'minimize', 'close', 'open'];
 
 contextBridge.exposeInMainWorld('app', {
@@ -12,5 +12,6 @@ contextBridge.exposeInMainWorld('app', {
     return value;
   },
   send: (signal, ...args) => { if (SIGNALS.includes(signal)) ipcRenderer.send(signal, ...args); },
+  pathOf: (file) => webUtils.getPathForFile(file), // of a file that the user picked or dropped
   on: (name, handler) => { ipcRenderer.on(`event:${name}`, (event, ...args) => handler(...args)); },
 });

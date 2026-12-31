@@ -109,3 +109,92 @@ test('it looks for updates until the user turns that off', () => {
   library.set({ askUpdates: false });
   assert.equal(createLibrary({ dir }).get().askUpdates, false);
 });
+
+const CENTER = { x: 0.5, y: 0.5, size: 0.5 };
+const videoOf = (file, picture, more = {}) => {
+  const sound = soundOf(file, { id: '00000000-0000-4000-8000-00000000000a', name: 'Clip', place: CENTER, ...more });
+  return { ...sound, clips: sound.clips.map((clip) => ({ ...clip, picture: { file: picture, shift: 0 } })) };
+};
+
+test('a video is kept apart from the sounds', () => {
+  const dir = folder();
+  const library = createLibrary({ dir });
+  const video = videoOf(library.store(bytes, 'wav'), library.store(bytes, 'mp4'));
+  library.saveSound(video);
+  const again = createLibrary({ dir }).get();
+  assert.deepEqual(again.videos, [video]);
+  assert.deepEqual(again.sounds, []);
+});
+
+test('both files of a video survive a restart, until it is removed', () => {
+  const dir = folder();
+  const library = createLibrary({ dir });
+  const [sound, picture] = [library.store(bytes, 'wav'), library.store(bytes, 'mp4')];
+  library.saveSound(videoOf(sound, picture));
+  const again = createLibrary({ dir });
+  assert.deepEqual([...again.read(sound)], [1, 2, 3]);
+  assert.deepEqual([...fs.readFileSync(again.pathOf(picture))], [1, 2, 3]);
+  again.removeSound(videoOf(sound, picture).id);
+  assert.deepEqual(again.get().videos, []);
+  createLibrary({ dir });
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'sounds')), []);
+});
+
+test('a video changes in place, and comes back in its own list', () => {
+  const library = createLibrary({ dir: folder() });
+  const [sound, picture] = [library.store(bytes, 'wav'), library.store(bytes, 'mp4')];
+  const [one, two] = [videoOf(sound, picture), videoOf(sound, picture, { id: '00000000-0000-4000-8000-00000000000b' })];
+  library.saveSound(one);
+  library.saveSound(two);
+  library.saveSound({ ...one, place: { x: 0, y: 1, size: 0.1 } });
+  assert.deepEqual(library.get().videos.map(({ place }) => place.size), [0.1, 0.5]);
+  library.removeSound(one.id);
+  library.saveSound(one, 0);
+  assert.deepEqual(library.get().videos, [one, two]);
+});
+
+test('one shortcut plays one sound or one video', () => {
+  const library = createLibrary({ dir: folder() });
+  const [sound, picture] = [library.store(bytes, 'wav'), library.store(bytes, 'mp4')];
+  library.saveSound(soundOf(sound, { keys: 'F6' }));
+  assert.throws(() => library.saveSound(videoOf(sound, picture, { keys: 'F6' })), { message: 'F6 is already used by Horn' });
+  library.saveSound(videoOf(sound, picture, { keys: 'F7' }));
+  assert.throws(() => library.saveSound(soundOf(sound, { keys: 'F7' })), { message: 'F7 is already used by Clip' });
+  assert.throws(() => library.set({ stopKeys: 'F7' }), { message: 'F7 is already used by Clip' });
+});
+
+test('videos that make no sense are refused', () => {
+  const library = createLibrary({ dir: folder() });
+  const [sound, picture] = [library.store(bytes, 'wav'), library.store(bytes, 'mp4')];
+  const video = videoOf(sound, picture);
+  for (const place of [null, {}, { x: 1.1, y: 0.5, size: 0.5 }, { x: 0.5, y: 0.5, size: 0.05 }, { x: 0.5, size: 0.5 }, { x: 0.5, y: NaN, size: 0.5 }]) {
+    assert.throws(() => library.saveSound({ ...video, place }), JSON.stringify(place));
+  }
+  for (const wrong of [null, { file: '../a.mp4', shift: 0 }, { file: picture, shift: NaN }, { file: picture }]) {
+    assert.throws(() => library.saveSound({ ...video, clips: [{ ...video.clips[0], picture: wrong }] }), JSON.stringify(wrong));
+  }
+  assert.deepEqual(library.get().videos, []);
+});
+
+test('large files are copied, without passing through the window', async () => {
+  const dir = folder();
+  const library = createLibrary({ dir });
+  const from = path.join(folder(), 'A video.MP4');
+  fs.writeFileSync(from, bytes);
+  const name = await library.copy(from, 'mp4');
+  assert.match(name, /\.mp4$/);
+  assert.deepEqual([...fs.readFileSync(library.pathOf(name))], [1, 2, 3]);
+  await assert.rejects(library.copy(path.dirname(from), 'mp4'));
+  await assert.rejects(library.copy(from, 'sixsix'));
+  await assert.rejects(library.copy(from, '../a'));
+  await assert.rejects(createLibrary({ dir, most: 2 }).copy(from, 'mp4'), { message: 'A video.MP4 is too large' });
+  assert.throws(() => library.pathOf('../library.json'));
+});
+
+test('the user can choose a webcam, or none', () => {
+  const library = createLibrary({ dir: folder() });
+  assert.equal(library.get().camera, null);
+  library.set({ camera: { id: 'c', label: 'USB Camera' } });
+  assert.equal(library.get().camera.label, 'USB Camera');
+  assert.throws(() => library.set({ camera: 'USB Camera' }));
+});

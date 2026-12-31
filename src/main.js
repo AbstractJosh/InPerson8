@@ -1,7 +1,8 @@
 const path = require('node:path');
-const { app, BrowserWindow, globalShortcut, ipcMain, nativeTheme, screen, session, shell } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain, nativeTheme, protocol, screen, session, shell } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { createLibrary } = require('./library');
+const { serve } = require('./serve');
 const { createUpdates } = require('./updates');
 const { createYoutube } = require('./youtube');
 
@@ -10,6 +11,9 @@ const UI = path.join(__dirname, '..', 'ui');
 const PAGES = { cable: 'https://vb-audio.com/Cable/', recording: 'ms-settings:sound-devices' };
 
 if (!app.requestSingleInstanceLock()) app.exit();
+
+// Where the window gets the pictures of videos: library://files/ and the name of the file.
+protocol.registerSchemesAsPrivileged([{ scheme: 'library', privileges: { standard: true, stream: true, corsEnabled: true } }]);
 
 let library;
 let board = null;
@@ -83,8 +87,8 @@ function openBoard() {
 
 function registerShortcuts() {
   globalShortcut.unregisterAll();
-  const { sounds, stopKeys } = library.get();
-  const wanted = [...sounds.map(({ id, keys }) => [keys, 'press', id]), [stopKeys, 'stop']].filter(([keys]) => keys);
+  const { sounds, videos, stopKeys } = library.get();
+  const wanted = [...[...sounds, ...videos].map(({ id, keys }) => [keys, 'press', id]), [stopKeys, 'stop']].filter(([keys]) => keys);
   deadKeys = wanted.filter(([keys, ...event]) => !globalShortcut.register(keys, () => board?.webContents.send(`event:${event[0]}`, event[1]))).map(([keys]) => keys);
 }
 
@@ -112,6 +116,7 @@ function handleChange(name, work) {
 handle('state', state);
 handle('store', (bytes, type) => library.store(bytes, type));
 handle('read', (file) => library.read(file));
+handle('copy', (from, type) => library.copy(from, type));
 // While the user presses new keys, the old ones must reach the window instead of playing something.
 handle('recording-keys', (on) => (on ? globalShortcut.unregisterAll() : registerShortcuts()));
 handle('update', () => { updates.install(); });
@@ -148,6 +153,13 @@ app.whenReady().then(() => {
   nativeTheme.themeSource = 'dark';
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => callback(['media', 'speaker-selection'].includes(permission)));
   library = createLibrary({ dir: app.getPath('userData') });
+  protocol.handle('library', ({ url, headers }) => {
+    try {
+      return serve(library.pathOf(new URL(url).pathname.slice(1)), headers.get('range'));
+    } catch {
+      return new Response(null, { status: 404 });
+    }
+  });
   registerShortcuts();
   openBoard();
   if (library.get().askUpdates) updates.check();

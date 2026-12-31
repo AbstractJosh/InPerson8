@@ -1,4 +1,5 @@
-// The user's sounds and settings: library.json, and the audio files it uses in sounds/.
+// The user's sounds, videos and settings: library.json, and the files they use in sounds/.
+// A video is a sound with a place in the picture of the camera. Its clips have a file with the picture next to the one with the sound.
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -6,7 +7,7 @@ const { isShortcut, showKeys } = require('../ui/shortcut');
 
 const MAX_LANES = 8;
 const FILE = /^[0-9a-f-]{36}\.[a-z0-9]{1,5}$/;
-const DEFAULTS = { name: '', master: 0.8, pinned: true, askUpdates: true, bounds: null, mic: null, cable: null, ears: null, stopKeys: '', printedKeys: {}, keepFiles: false, sounds: [] };
+const DEFAULTS = { name: '', master: 0.8, pinned: true, askUpdates: true, bounds: null, mic: null, cable: null, ears: null, camera: null, stopKeys: '', printedKeys: {}, keepFiles: false, sounds: [], videos: [] };
 
 const number = (low, high) => (value) => Number.isFinite(value) && value >= low && value <= high;
 const isText = (longest) => (value) => typeof value === 'string' && value.length <= longest;
@@ -18,23 +19,30 @@ const SETTINGS = {
   master: number(0, 1),
   pinned: yesNo, askUpdates: yesNo,
   bounds: (value) => ['x', 'y', 'width', 'height'].every((side) => Number.isInteger(value?.[side])),
-  mic: isDevice, cable: isDevice, ears: isDevice,
+  mic: isDevice, cable: isDevice, ears: isDevice, camera: isDevice,
   stopKeys: isKeys,
   printedKeys: (value) => typeof value === 'object' && value !== null && Object.entries(value).every(([key, name]) => isShortcut(key) && isText(3)(name)),
 };
 
+// `shift` is how much later a moment has its picture than its sound, each in its own file.
+const isPicture = (picture) => FILE.test(picture?.file) && number(-1e5, 1e5)(picture.shift);
+const isPlace = (place) => number(0, 1)(place?.x) && number(0, 1)(place.y) && number(0.1, 1)(place.size);
 const isClip = (lanes) => (clip) => isText(36)(clip?.id) && FILE.test(clip.file) && Number.isInteger(clip.lane) && number(0, lanes - 1)(clip.lane)
   && number(0, 1e5)(clip.start) && number(0, 1e5)(clip.in) && number(0, 1e5)(clip.out) && clip.out > clip.in && number(0, 4)(clip.gain)
-  && number(-12, 12)(clip.pitch ?? 0); // clips from older versions have none
+  && number(-12, 12)(clip.pitch ?? 0) // clips from older versions have none
+  && (clip.picture === undefined || isPicture(clip.picture));
 const isSound = (sound) => /^[0-9a-f-]{36}$/.test(sound?.id) && isText(80)(sound.name) && sound.name.trim() !== '' && isKeys(sound.keys) && number(0, 1)(sound.volume)
-  && Number.isInteger(sound.lanes) && number(1, MAX_LANES)(sound.lanes) && Array.isArray(sound.clips) && sound.clips.every(isClip(sound.lanes));
+  && Number.isInteger(sound.lanes) && number(1, MAX_LANES)(sound.lanes) && Array.isArray(sound.clips) && sound.clips.every(isClip(sound.lanes))
+  && (sound.place === undefined || isPlace(sound.place));
 
-function createLibrary({ dir }) {
+// `most` is the largest file to copy, in bytes.
+function createLibrary({ dir, most = 500e6 }) {
   const file = path.join(dir, 'library.json');
   const sounds = path.join(dir, 'sounds');
   fs.mkdirSync(sounds, { recursive: true });
 
   let library = { ...DEFAULTS };
+  const all = () => [...library.sounds, ...library.videos];
   if (fs.existsSync(file)) {
     try {
       library = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
@@ -45,7 +53,7 @@ function createLibrary({ dir }) {
     }
   }
   if (!library.keepFiles) {
-    const used = new Set(library.sounds.flatMap(({ clips }) => clips.map((clip) => clip.file)));
+    const used = new Set(all().flatMap(({ clips }) => clips.flatMap((clip) => [clip.file, clip.picture?.file])));
     for (const name of fs.readdirSync(sounds)) if (!used.has(name)) fs.rmSync(path.join(sounds, name));
   }
 
@@ -56,7 +64,7 @@ function createLibrary({ dir }) {
 
   function checkFree(keys, except) {
     if (!keys) return;
-    const other = library.sounds.find((sound) => sound.keys === keys && sound.id !== except);
+    const other = all().find((sound) => sound.keys === keys && sound.id !== except);
     const user = other ? other.name : library.stopKeys === keys && except !== 'stop' && 'Stop all';
     if (user) throw new Error(`${showKeys(keys, library.printedKeys)} is already used by ${user}`);
   }
@@ -71,19 +79,20 @@ function createLibrary({ dir }) {
       save();
     },
 
-    saveSound(sound, at = library.sounds.length) {
+    saveSound(sound, at = Infinity) {
       if (!isSound(sound)) throw new Error('That sound is not valid');
       checkFree(sound.keys, sound.id);
-      const { id, name, keys, volume, lanes, clips } = sound;
-      const clean = { id, name: name.trim(), keys, volume, lanes, clips };
-      const known = library.sounds.some((other) => other.id === id);
-      library.sounds = known ? library.sounds.map((other) => (other.id === id ? clean : other)) : library.sounds.toSpliced(at, 0, clean);
+      const { id, name, keys, volume, lanes, clips, place } = sound;
+      const clean = { id, name: name.trim(), keys, volume, lanes, clips, ...(place && { place }) };
+      const list = place ? 'videos' : 'sounds';
+      const known = library[list].some((other) => other.id === id);
+      library[list] = known ? library[list].map((other) => (other.id === id ? clean : other)) : library[list].toSpliced(at, 0, clean);
       save();
     },
 
     // Its files stay until the next start, so that this can be undone.
     removeSound(id) {
-      library.sounds = library.sounds.filter((sound) => sound.id !== id);
+      for (const list of ['sounds', 'videos']) library[list] = library[list].filter((sound) => sound.id !== id);
       save();
     },
 
@@ -92,6 +101,21 @@ function createLibrary({ dir }) {
       if (!FILE.test(name) || !(bytes instanceof Uint8Array)) throw new Error('That file cannot be added');
       fs.writeFileSync(path.join(sounds, name), bytes);
       return name;
+    },
+
+    // Videos are too large to come from the window as bytes.
+    async copy(from, type) {
+      const name = `${crypto.randomUUID()}.${type}`;
+      const file = await fs.promises.stat(from);
+      if (!FILE.test(name) || !file.isFile()) throw new Error('That file cannot be added');
+      if (file.size > most) throw new Error(`${path.basename(from)} is too large`);
+      await fs.promises.copyFile(from, path.join(sounds, name));
+      return name;
+    },
+
+    pathOf(name) {
+      if (!FILE.test(name)) throw new Error('No such file');
+      return path.join(sounds, name);
     },
 
     read(name) {
