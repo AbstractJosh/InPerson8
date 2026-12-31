@@ -113,6 +113,7 @@ function play() {
   if (!length) return;
   if (playhead >= length - 0.005) playhead = 0;
   speakers.resume();
+  stretchAll(edit.clips, buffers);
   const at = speakers.currentTime + 0.02;
   playing = { sources: schedule(speakers, speakers.destination, edit.clips, buffers, playhead, at), from: playhead, at };
   const session = playing;
@@ -276,7 +277,7 @@ function showEditor() {
     clipEl.style.top = `${RULER + clip.lane * LANE + 4}px`;
     clipEl.style.height = `${LANE - 9}px`;
     clipEl.classList.toggle('selected', selected.includes(clip.id));
-    clipEl.firstElementChild.textContent = clock(clip.out - clip.in, 2);
+    clipEl.firstElementChild.textContent = `${clock(clip.out - clip.in, 2)}${clip.pitch ? `\u2002${signed(clip.pitch)}` : ''}`;
   }
 
   el('empty').hidden = clips.length > 0;
@@ -289,8 +290,8 @@ function showEditor() {
   el('delete').disabled = !selected.length;
   el('add-lane').disabled = lanes >= MOST_LANES;
   el('save').disabled = el('save-new').disabled = !clips.length;
-  el('clip-volume').classList.toggle('off', !selected.length);
-  if (selected.length) clipKnob.set(turnOf(chosen()[0].gain));
+  el('clip-knobs').classList.toggle('off', !selected.length);
+  if (selected.length) clipKnobs.forEach((show) => show(chosen()[0]));
   el('zoom').value = Math.log(zoom / ZOOM.least) / Math.log(ZOOM.most / ZOOM.least);
   draw();
 }
@@ -307,27 +308,40 @@ const fit = () => {
   el('scroller').scrollLeft = 0;
 };
 
-// ---- Clip volume: half a turn is as recorded, a full turn is four times that ----
+// ---- The knobs for the selected clips. Half a turn is as recorded ----
 
-const gainOf = (turn) => (turn * 2) ** 2;
-const turnOf = (gain) => Math.sqrt(gain) / 2;
+const signed = (semitones) => `${semitones > 0 ? '+' : ''}${semitones}`.replace('-', '\u2212');
 let beforeKnob = null; // the edit before the knob was touched, which is where Undo goes back to
-const clipKnob = createKnob({
-  label: 'Clip volume', value: 0.5, reset: 0.5,
-  text: (turn) => (turn ? `${Math.round(20 * Math.log10(gainOf(turn))) || 0}dB` : 'Off'),
-  onInput: (turn) => {
-    beforeKnob ??= edit;
-    edit = { ...edit, clips: edit.clips.map((clip) => (selected.includes(clip.id) ? { ...clip, gain: gainOf(turn) } : clip)) };
-    draw();
-  },
-  onChange: () => {
-    const next = edit;
-    edit = beforeKnob ?? edit;
-    beforeKnob = null;
-    change(next);
-  },
-});
-el('clip-volume').append(clipKnob);
+
+// `of` is what a turn makes of a clip, `turnOf` the turn that a clip has.
+function addClipKnob(label, { of, turnOf, text }) {
+  const knob = createKnob({
+    label: `Clip ${label.toLowerCase()}`, value: 0.5, reset: 0.5, text,
+    onInput: (turn) => {
+      beforeKnob ??= edit;
+      edit = { ...edit, clips: edit.clips.map((clip) => (selected.includes(clip.id) ? { ...clip, ...of(turn) } : clip)) };
+      showEditor();
+    },
+    onChange: () => {
+      const next = edit;
+      edit = beforeKnob ?? edit;
+      beforeKnob = null;
+      change(next);
+      showEditor(); // a knob that was let go between two steps goes to the nearest
+    },
+  });
+  const name = document.createElement('span');
+  name.textContent = label;
+  el('clip-knobs').append(name, knob);
+  return (clip) => knob.set(turnOf(clip));
+}
+
+const gainOf = (turn) => (turn * 2) ** 2; // a full turn is four times as loud
+const pitchOf = (turn) => Math.round((turn - 0.5) * 24); // an octave down to an octave up
+const clipKnobs = [
+  addClipKnob('Pitch', { of: (turn) => ({ pitch: pitchOf(turn) }), turnOf: ({ pitch }) => pitch / 24 + 0.5, text: (turn) => `${signed(pitchOf(turn))} semitones` }),
+  addClipKnob('Volume', { of: (turn) => ({ gain: gainOf(turn) }), turnOf: ({ gain }) => Math.sqrt(gain) / 2, text: (turn) => (turn ? `${Math.round(20 * Math.log10(gainOf(turn))) || 0}dB` : 'Off') }),
+];
 
 // ---- The pointer ----
 
@@ -490,7 +504,7 @@ async function openEditor(id) {
   if (view !== 'board') return; // the user went elsewhere meanwhile
   files.forEach((buffer, file) => keep(file, buffer));
   editing = id;
-  edit = saved = { lanes, clips: clips.filter(({ file }) => files.has(file)) };
+  edit = saved = { lanes, clips: clips.filter(({ file }) => files.has(file)).map((clip) => ({ ...clip, pitch: clip.pitch ?? 0 })) };
   [past, future, selected, tool, playhead] = [[], [], [], 'select', 0];
   go('editor');
   if (edit.clips.length < clips.length) showProblem('A file of this sound is missing or damaged');

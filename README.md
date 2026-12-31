@@ -64,8 +64,12 @@ hear the editor.
 | -, =, \ | Zoom out, zoom in, show everything. Ctrl+scroll zooms too |
 
 Drag a clip to move it and its ends to trim it. Dropping it on another clip covers that part. Hold Ctrl to push the other clip back
-instead. The knob at the top right sets the volume of the selected clips. Click the name at the top left to rename the sound. The arrow
-next to it goes back to the board, and asks first if something is not saved. Saving removes the empty space before the first clip.
+instead. Click the name at the top left to rename the sound. The arrow next to it goes back to the board, and asks first if something is
+not saved. Saving removes the empty space before the first clip.
+
+The knobs at the top right are for the selected clips. **Pitch** goes from an octave down to an octave up, in semitones, and the clip keeps
+its length. To change only a part, cut the clip on both sides of it first. **Volume** makes a clip quieter or louder. Double-click a knob
+to put it back.
 
 ## Updates
 

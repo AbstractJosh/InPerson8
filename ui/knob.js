@@ -33,11 +33,14 @@ function createKnob({ label, value, reset, text = (now) => `${Math.round(now * 1
     grip = { y: event.clientY, value };
   });
   knob.addEventListener('pointermove', (event) => {
-    if (grip) turn(grip.value + (grip.y - event.clientY) / (event.shiftKey ? 600 : 150));
+    if (!grip) return;
+    grip.turned = true;
+    turn(grip.value + (grip.y - event.clientY) / (event.shiftKey ? 600 : 150));
   });
   knob.addEventListener('lostpointercapture', () => {
-    if (grip && grip.value !== value) onChange?.(value);
-    grip = null;
+    const turned = grip?.turned;
+    grip = null; // first, so that `onChange` can set the knob
+    if (turned) onChange?.(value);
   });
   knob.addEventListener('dblclick', () => {
     turn(reset);

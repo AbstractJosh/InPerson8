@@ -45,4 +45,4 @@ async function loadFiles(clips) {
   })));
 }
 
-const wholeFile = ({ file, buffer }, more) => ({ id: crypto.randomUUID(), file, lane: 0, start: 0, in: 0, out: buffer.duration, gain: 1, ...more });
+const wholeFile = ({ file, buffer }, more) => ({ id: crypto.randomUUID(), file, lane: 0, start: 0, in: 0, out: buffer.duration, gain: 1, pitch: 0, ...more });

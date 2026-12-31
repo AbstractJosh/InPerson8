@@ -24,7 +24,8 @@ const SETTINGS = {
 };
 
 const isClip = (lanes) => (clip) => isText(36)(clip?.id) && FILE.test(clip.file) && Number.isInteger(clip.lane) && number(0, lanes - 1)(clip.lane)
-  && number(0, 1e5)(clip.start) && number(0, 1e5)(clip.in) && number(0, 1e5)(clip.out) && clip.out > clip.in && number(0, 4)(clip.gain);
+  && number(0, 1e5)(clip.start) && number(0, 1e5)(clip.in) && number(0, 1e5)(clip.out) && clip.out > clip.in && number(0, 4)(clip.gain)
+  && number(-12, 12)(clip.pitch ?? 0); // clips from older versions have none
 const isSound = (sound) => /^[0-9a-f-]{36}$/.test(sound?.id) && isText(80)(sound.name) && sound.name.trim() !== '' && isKeys(sound.keys) && number(0, 1)(sound.volume)
   && Number.isInteger(sound.lanes) && number(1, MAX_LANES)(sound.lanes) && Array.isArray(sound.clips) && sound.clips.every(isClip(sound.lanes));
 

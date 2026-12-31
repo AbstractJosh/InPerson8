@@ -70,10 +70,20 @@ test('odd file types and sounds that make no sense are refused', () => {
   assert.throws(() => library.store('text', 'mp3'));
   const [clip] = soundOf(file).clips;
   for (const more of [{ id: 'x' }, { name: '' }, { name: 'n'.repeat(81) }, { keys: 'Escape' }, { volume: 2 }, { lanes: 0 }, { lanes: 9 }, { clips: null },
-    { clips: [{ ...clip, file: '../a.mp3' }] }, { clips: [{ ...clip, out: 0 }] }, { clips: [{ ...clip, lane: 1 }] }, { clips: [{ ...clip, start: NaN }] }, { clips: [{ ...clip, gain: -1 }] }]) {
+    { clips: [{ ...clip, file: '../a.mp3' }] }, { clips: [{ ...clip, out: 0 }] }, { clips: [{ ...clip, lane: 1 }] }, { clips: [{ ...clip, start: NaN }] }, { clips: [{ ...clip, gain: -1 }] },
+    { clips: [{ ...clip, pitch: 13 }] }, { clips: [{ ...clip, pitch: '1' }] }]) {
     assert.throws(() => library.saveSound(soundOf(file, more)), JSON.stringify(more));
   }
   assert.deepEqual(library.get().sounds, []);
+});
+
+test('a clip keeps its pitch, up to an octave either way', () => {
+  const library = createLibrary({ dir: folder() });
+  const sound = soundOf(library.store(bytes, 'mp3'));
+  for (const pitch of [-12, 0, 12]) {
+    library.saveSound({ ...sound, clips: [{ ...sound.clips[0], pitch }] });
+    assert.equal(library.get().sounds[0].clips[0].pitch, pitch);
+  }
 });
 
 test('one shortcut plays one sound', () => {

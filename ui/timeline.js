@@ -1,5 +1,5 @@
 // The rules of the timeline, without anything on screen. All times are in seconds.
-// A clip plays its file from `in` to `out`, beginning at `start`. Clips in one lane never overlap.
+// A clip plays its file from `in` to `out`, beginning at `start`. Its `pitch`, in semitones, does not change that. Clips in one lane never overlap.
 const SHORTEST = 0.01;
 const NEAR = 1e-6; // times closer than this are the same
 
@@ -100,12 +100,42 @@ function plan(clips, from) {
   });
 }
 
+const stretches = new WeakMap(); // sound -> its stretched copies: { pitch, from, to, buffer }
+
+// Prepares the pitched clips. That takes about half a second for every minute of sound, so do it before reading the clock.
+// ponytail: the window waits for it. Move it to a worker if people pitch sounds of many minutes.
+function stretchAll(clips, buffers) {
+  for (const [file, sound] of buffers) {
+    const pitched = clips.filter((clip) => clip.file === file && clip.pitch);
+    const copies = [...new Set(pitched.map(({ pitch }) => pitch))].map((pitch) => {
+      // One copy for all clips with this pitch, so that a cut between two of them cannot be heard.
+      const alike = pitched.filter((clip) => clip.pitch === pitch);
+      const from = Math.floor(Math.min(...alike.map((clip) => clip.in)) * sound.sampleRate);
+      const to = Math.ceil(Math.max(...alike.map((clip) => clip.out)) * sound.sampleRate);
+      const known = stretches.get(sound)?.find((copy) => copy.pitch === pitch && copy.from <= from && copy.to >= to);
+      if (known) return known;
+      const channels = Array.from({ length: sound.numberOfChannels }, (_, channel) => sound.getChannelData(channel));
+      const stretched = stretch(channels, from, to, speedOf(pitch));
+      const buffer = new AudioBuffer({ length: stretched[0].length, numberOfChannels: stretched.length, sampleRate: sound.sampleRate });
+      stretched.forEach((samples, channel) => buffer.copyToChannel(samples, channel));
+      return { pitch, from, to, buffer };
+    });
+    stretches.set(sound, copies); // without the ones that no clip uses any more
+  }
+}
+
+const speedOf = (pitch) => 2 ** (pitch / 12); // that raises a sound by so many semitones
+
 // Plays the timeline into `output`. Returns what was started, so that it can be stopped.
 function schedule(context, output, clips, buffers, from = 0, when = 0) {
+  stretchAll(clips, buffers);
   return plan(clips, from).map(({ clip, delay, offset, length }) => {
-    const source = new AudioBufferSourceNode(context, { buffer: buffers.get(clip.file) });
+    const sound = buffers.get(clip.file);
+    const copy = clip.pitch ? stretches.get(sound).find(({ pitch }) => pitch === clip.pitch) : { buffer: sound, from: 0 };
+    const speed = speedOf(clip.pitch || 0);
+    const source = new AudioBufferSourceNode(context, { buffer: copy.buffer, playbackRate: speed });
     source.connect(new GainNode(context, { gain: clip.gain })).connect(output);
-    source.start(when + delay, offset, length);
+    source.start(when + delay, (offset - copy.from / sound.sampleRate) * speed, length * speed);
     return source;
   });
 }
