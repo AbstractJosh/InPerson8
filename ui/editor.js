@@ -252,21 +252,23 @@ function showPicture() {
   screenReel.set(edit.clips);
   const { film, crop = WHOLE } = screenReel.at(now(), { playing: Boolean(playing) }) ?? {};
   for (const each of screenReel.films) each.classList.toggle('shown', each === film);
+  el('screen').classList.toggle('cropping', cropping);
   el('cropping').hidden = !cropping || !film?.videoWidth;
   if (!film) return;
   const sides = [crop.y, 1 - crop.x - crop.width, 1 - crop.y - crop.height, crop.x];
   film.style.objectViewBox = cropping ? '' : `inset(${sides.map((side) => `${Math.max(0, side) * 100}%`).join(' ')})`;
+  const { left, top, width, height } = filmBox(film, cropping ? WHOLE : crop);
+  film.style.clipPath = cropping ? '' : `inset(${top}px ${left}px)`; // else what was cut off still shows next to it
   if (!cropping) return;
-  const { left, top, width, height } = filmBox(film);
   Object.assign(el('cropping').style, { left: `${left + crop.x * width}px`, top: `${top + crop.y * height}px`, width: `${crop.width * width}px`, height: `${crop.height * height}px` });
 }
 
-// Where the whole picture of a film is on the screen.
-function filmBox({ videoWidth, videoHeight }) {
-  const { clientWidth, clientHeight } = el('screen');
-  const scale = Math.min(clientWidth / videoWidth, clientHeight / videoHeight);
-  const [width, height] = [videoWidth * scale, videoHeight * scale];
-  return { left: (clientWidth - width) / 2, top: (clientHeight - height) / 2, width, height };
+// Where a film is on the screen, when `crop` is the part of it that is shown.
+function filmBox({ videoWidth, videoHeight, offsetLeft, offsetTop, clientWidth, clientHeight }, crop = WHOLE) {
+  const part = cropOf(crop, { width: videoWidth, height: videoHeight });
+  const scale = Math.min(clientWidth / part.width, clientHeight / part.height);
+  const [width, height] = [part.width * scale, part.height * scale];
+  return { left: offsetLeft + (clientWidth - width) / 2, top: offsetTop + (clientHeight - height) / 2, width, height };
 }
 
 function showEditor() {
