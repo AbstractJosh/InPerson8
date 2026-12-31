@@ -4,7 +4,8 @@ const FRAMES = 30; // in a second
 // `onFrame` gets every picture while the camera is on, as NV12, always in the same bytes. `onLost` is for a webcam that is unplugged.
 function createCamera({ canvas, onFrame, onLost }) {
   const context = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-  let video = null; // { element, place, follow }
+  let video = null; // { element, look }
+  const cutting = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   let timer = null;
   const webcam = document.createElement('video');
   webcam.muted = true;
@@ -25,11 +26,18 @@ function createCamera({ canvas, onFrame, onLost }) {
   }
 
   function drawVideo() {
-    const { element, place, follow } = video;
-    follow();
+    const { element, look } = video;
+    const { place, backdrop } = look();
     if (element.readyState < 2) return; // there is no picture yet
     const { x, y, width, height } = boxOf(place, { width: element.videoWidth, height: element.videoHeight });
-    context.drawImage(element, x, y, width, height);
+    if (!backdrop) return context.drawImage(element, x, y, width, height);
+    const { canvas: cut } = cutting;
+    [cut.width, cut.height] = [Math.ceil(width), Math.ceil(height)]; // which also empties it
+    cutting.drawImage(element, 0, 0, cut.width, cut.height);
+    const picture = cutting.getImageData(0, 0, cut.width, cut.height);
+    cutOut(picture.data, backdrop);
+    cutting.putImageData(picture, 0, 0);
+    context.drawImage(cut, x, y, width, height);
   }
 
   // A timer, because a window that is minimized gets no animation frames.
@@ -72,9 +80,9 @@ function createCamera({ canvas, onFrame, onLost }) {
     },
     isOn: () => on,
 
-    // Puts a video in its place. `follow` is called before every frame.
-    show(element, place, follow) {
-      video = { element, place, follow };
+    // `look` is asked before every frame for the place of the video, and for the color of the background to remove, if any.
+    show(element, look) {
+      video = { element, look };
       draw();
       run();
     },

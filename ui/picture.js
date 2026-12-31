@@ -39,4 +39,52 @@ function toNV12(pixels, width, height, out) {
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { boxOf, CENTER, coverOf, FRAME, moved, resized, toNV12 };
+// ---- Green screens ----
+
+// How blue and how red a pixel is, without its brightness: both are 0 for grey. Shadows on a green screen change these the least.
+const bluenessOf = (red, green, blue) => -0.148 * red - 0.291 * green + 0.439 * blue;
+const rednessOf = (red, green, blue) => 0.439 * red - 0.368 * green - 0.071 * blue;
+
+// The green along the edges of a picture, or null when there is not enough of it. The bottom does not count: that is where people stand.
+// It is `sure` when it is the green of a screen. Grass has less blue in it.
+// ponytail: one moment and green only. A video that starts with something else needs a way to pick the color.
+function backdropOf({ data, width, height }) {
+  const edge = Math.ceil(width * 0.04);
+  let [all, found, blueness, redness] = [0, 0, 0, 0];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (y >= edge && x === edge) x = width - edge; // over to the right edge
+      const at = (y * width + x) * 4;
+      const [red, green, blue] = [data[at], data[at + 1], data[at + 2]];
+      all++;
+      if (green < 50 || green < red * 1.2 || green < blue * 1.2) continue;
+      found++;
+      blueness += bluenessOf(red, green, blue);
+      redness += rednessOf(red, green, blue);
+    }
+  }
+  if (found < all / 2) return null;
+  const color = { blueness: blueness / found, redness: redness / found };
+  return { color, sure: color.redness < -20 && color.redness < color.blueness };
+}
+
+// Makes everything in the color of the backdrop transparent, in the pixels themselves.
+function cutOut(pixels, { blueness, redness }) {
+  const strength = Math.hypot(blueness, redness); // how far the backdrop is from grey
+  const [gone, kept] = [strength * 0.45, strength * 0.75]; // in between is for edges, hair and smoke
+  for (let at = 0; at < pixels.length; at += 4) {
+    const [red, green, blue] = [pixels[at], pixels[at + 1], pixels[at + 2]];
+    let [blueOf, redOf] = [bluenessOf(red, green, blue), rednessOf(red, green, blue)];
+    const along = (blueOf * blueness + redOf * redness) / strength;
+    if (along > strength) { // a lighter spot of the same green
+      blueOf *= strength / along;
+      redOf *= strength / along;
+    }
+    const away = Math.sqrt((blueOf - blueness) ** 2 + (redOf - redness) ** 2);
+    if (away >= strength) continue;
+    if (away < kept) pixels[at + 3] = away <= gone ? 0 : pixels[at + 3] * (away - gone) / (kept - gone);
+    pixels[at + 1] = Math.min(green, Math.max(red, blue)); // the green light on what stands in front of it
+  }
+}
+
+if (typeof module !== 'undefined') module.exports = { backdropOf, boxOf, CENTER, coverOf, cutOut, FRAME, moved, resized, toNV12 };

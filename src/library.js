@@ -33,7 +33,7 @@ const isClip = (lanes) => (clip) => isText(36)(clip?.id) && FILE.test(clip.file)
   && (clip.picture === undefined || isPicture(clip.picture));
 const isSound = (sound) => /^[0-9a-f-]{36}$/.test(sound?.id) && isText(80)(sound.name) && sound.name.trim() !== '' && isKeys(sound.keys) && number(0, 1)(sound.volume)
   && Number.isInteger(sound.lanes) && number(1, MAX_LANES)(sound.lanes) && Array.isArray(sound.clips) && sound.clips.every(isClip(sound.lanes))
-  && (sound.place === undefined || isPlace(sound.place)) && (sound.loop === undefined || yesNo(sound.loop));
+  && (sound.place === undefined || isPlace(sound.place)) && ['loop', 'cutOut'].every((name) => sound[name] === undefined || yesNo(sound[name]));
 
 // `most` is the largest file to copy, in bytes.
 function createLibrary({ dir, most = 500e6 }) {
@@ -82,8 +82,8 @@ function createLibrary({ dir, most = 500e6 }) {
     saveSound(sound, at = Infinity) {
       if (!isSound(sound)) throw new Error('That sound is not valid');
       checkFree(sound.keys, sound.id);
-      const { id, name, keys, volume, lanes, clips, place, loop } = sound;
-      const clean = { id, name: name.trim(), keys, volume, lanes, clips, ...(place && { place }), ...(loop && { loop }) };
+      const { id, name, keys, volume, lanes, clips, place, loop, cutOut } = sound;
+      const clean = { id, name: name.trim(), keys, volume, lanes, clips, ...(place && { place }), ...(loop && { loop }), ...(cutOut && { cutOut }) };
       const list = place ? 'videos' : 'sounds';
       const known = library[list].some((other) => other.id === id);
       library[list] = known ? library[list].map((other) => (other.id === id ? clean : other)) : library[list].toSpliced(at, 0, clean);

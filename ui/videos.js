@@ -86,12 +86,15 @@ async function playVideo(id) {
   mixer.play(id, buffer, video.volume, video.loop);
   film.loop = Boolean(video.loop);
   film.play().catch(() => {}); // the sound plays anyway
-  camera.show(film, video.place, () => {
+  camera.show(film, () => {
     let behind = start + mixer.progress(id) * buffer.duration - film.currentTime;
     if (film.loop) behind -= Math.round(behind / buffer.duration) * buffer.duration; // one of the two has begun again already
-    if (film.seeking || film.ended) return;
-    if (Math.abs(behind) > LATE) film.currentTime += behind;
-    else film.playbackRate = 1 + behind * 2;
+    if (!film.seeking && !film.ended) {
+      if (Math.abs(behind) > LATE) film.currentTime += behind;
+      else film.playbackRate = 1 + behind * 2;
+    }
+    const { place, cutOut: isCut } = soundOf(id);
+    return { place: placed?.id === id ? placed.place : place, backdrop: isCut && panels.get(id).backdrop };
   });
 }
 
@@ -119,7 +122,8 @@ function stopEverything() {
 
 const addVideos = (files) => addEach(files, el('add-video'), async (file) => {
   const { name, clip, silent } = await importVideo(file);
-  await app.run('save-sound', { id: crypto.randomUUID(), name, keys: '', volume: NEW_VOLUME, lanes: 1, clips: [clip], place: CENTER });
+  const isGreen = Boolean(withoutGreen(await stillOf(clip))?.sure);
+  await app.run('save-sound', { id: crypto.randomUUID(), name, keys: '', volume: NEW_VOLUME, lanes: 1, clips: [clip], place: CENTER, cutOut: isGreen });
   return silent && `${file.name} has no sound that InPerson8 can read, so it plays without`;
 });
 
@@ -144,6 +148,28 @@ async function stillOf({ picture, in: from, out }) {
   }
 }
 
+// The still without its green background, or null when it has none.
+function withoutGreen(still) {
+  const scale = Math.min(1, 640 / still.width); // enough for a panel, and quick
+  const cut = new OffscreenCanvas(Math.ceil(still.width * scale), Math.ceil(still.height * scale));
+  const context = cut.getContext('2d');
+  context.drawImage(still, 0, 0, cut.width, cut.height);
+  const picture = context.getImageData(0, 0, cut.width, cut.height);
+  const backdrop = backdropOf(picture);
+  if (!backdrop) return null;
+  cutOut(picture.data, backdrop.color);
+  context.putImageData(picture, 0, 0);
+  return { cut, backdrop: backdrop.color, sure: backdrop.sure };
+}
+
+// What a panel shows of its video.
+const pictureOn = ({ still, cut, isCut }) => (isCut && cut) || still;
+
+async function toggleCutOut(id) {
+  await run('save-sound', { ...soundOf(id), cutOut: !soundOf(id).cutOut });
+  showPlacing();
+}
+
 // Fills the space that a sound has for its bars, with a line for how far the video is.
 function drawStill(context, still, width, height, progress) {
   const scale = Math.max(width / still.width, height / still.height);
@@ -162,7 +188,7 @@ function drawStill(context, still, width, height, progress) {
 let placed = null; // { id, place } while the user puts a video somewhere
 
 function showPlacing() {
-  const { still } = placed ? panels.get(placed.id) ?? {} : {};
+  const still = pictureOn((placed && panels.get(placed.id)) ?? {});
   el('placing').hidden = !still;
   for (const [id, { root, find }] of panels) if (root.parentElement === el('clips')) find('.place').ariaPressed = id === placed?.id;
   if (!still) return;

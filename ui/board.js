@@ -6,7 +6,7 @@ const BOARDS = ['board', 'videos'];
 let view = 'board'; // or 'videos', 'settings', 'editor' or 'youtube'
 let tab = 'board'; // the one of BOARDS that Back goes to
 let devices = null;
-const panels = new Map(); // id of a sound or video -> { root, knob, clips, buffer, bars, still, broken }
+const panels = new Map(); // id of a sound or video -> { root, knob, clips, buffer, bars, still, cut, backdrop, isCut, broken }
 const mixer = createMixer({ onChange: showPlaying });
 
 // ---- The welcome ----
@@ -99,6 +99,7 @@ function createPanel(id) {
   find('.edit').addEventListener('click', () => openEditor(id));
   find('.place').addEventListener('click', () => placeVideo(id));
   find('.loop').addEventListener('click', () => toggleLoop(id));
+  find('.cut-out').addEventListener('click', () => toggleCutOut(id));
   find('.edit').hidden = Boolean(soundOf(id).place); // the timeline has no pictures yet
   for (const part of ['.place', '.loop']) find(part).hidden = !soundOf(id).place;
   find('.delete').addEventListener('click', () => {
@@ -162,10 +163,12 @@ async function loadSound(panel, { id, clips }) {
     const still = clips[0]?.picture ? await stillOf(clips[0]) : null;
     if (panel.clips !== key) return; // edited again meanwhile
     mixer.stop(id);
-    Object.assign(panel, { buffer, still, bars: buffer && barsOf(buffer), broken: !buffer });
+    const { cut, backdrop } = (still && withoutGreen(still)) ?? {};
+    Object.assign(panel, { buffer, still, cut, backdrop, bars: buffer && barsOf(buffer), broken: !buffer });
   } catch {
-    Object.assign(panel, { buffer: null, still: null, bars: null, broken: true });
+    Object.assign(panel, { buffer: null, still: null, cut: null, bars: null, broken: true });
   }
+  panel.find('.cut-out').hidden = !panel.cut;
   panel.root.classList.toggle('broken', panel.broken);
   panel.root.title = panel.broken ? 'This sound is empty or its file is missing' : '';
   drawBars(panel, null);
@@ -185,7 +188,9 @@ function barsOf(buffer) {
   return bars.map((peak) => peak / loudest);
 }
 
-function drawBars({ find, bars, still }, progress) {
+function drawBars(panel, progress) {
+  const { find, bars } = panel;
+  const still = pictureOn(panel);
   const canvas = find('canvas');
   const { clientWidth: width, clientHeight: height } = canvas;
   canvas.width = width * devicePixelRatio;
@@ -239,8 +244,11 @@ function showPanels() {
     showKeysOn(panel.find('.keys'), panel.find('kbd'), sound.keys);
     panel.find('kbd').classList.toggle('dead', dead);
     panel.find('.keys').title = dead ? 'Another app uses this shortcut. Set a different one' : 'Set a shortcut. Press again for none';
-    for (const [part, label] of [['.play', 'Play'], ['.stop', 'Stop'], ['.keys', 'Set a shortcut for'], ['.place', 'Place'], ['.loop', 'Loop'], ['.edit', 'Edit'], ['.delete', 'Delete']]) panel.find(part).ariaLabel = `${label} ${sound.name}`;
+    for (const [part, label] of [['.play', 'Play'], ['.stop', 'Stop'], ['.keys', 'Set a shortcut for'], ['.place', 'Place'], ['.loop', 'Loop'], ['.cut-out', 'Remove the green background of'], ['.edit', 'Edit'], ['.delete', 'Delete']]) panel.find(part).ariaLabel = `${label} ${sound.name}`;
     panel.find('.loop').ariaPressed = Boolean(sound.loop);
+    const isCut = Boolean(sound.cutOut);
+    panel.find('.cut-out').ariaPressed = isCut;
+    if (panel.isCut !== isCut) drawBars(Object.assign(panel, { isCut }), mixer.progress(sound.id));
     panel.knob.set(sound.volume, `Volume of ${sound.name}`);
     loadSound(panel, sound);
   });

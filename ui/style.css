@@ -171,7 +171,7 @@ meter::-webkit-meter-optimum-value { border-radius: 2px; background: var(--accen
 #placing .corner:nth-of-type(2) { top: 0; right: 0; border-width: 3px 3px 0 0; cursor: nesw-resize; }
 #placing .corner:nth-of-type(3) { bottom: 0; left: 0; border-width: 0 0 3px 3px; cursor: nesw-resize; }
 #placing .corner:nth-of-type(4) { bottom: 0; right: 0; border-width: 0 3px 3px 0; }
-.panel .place .inner { fill: currentColor; stroke: none; }
+.panel :is(.place, .cut-out) .inner { fill: currentColor; stroke: none; }
 
 .board > footer { display: flex; align-items: center; gap: 16px; flex: none; min-height: 64px; padding: 0 16px; border-top: 1px solid var(--line); }
 .board > footer button:not(.link) { height: 32px; padding: 0 12px; font-size: 13px; }

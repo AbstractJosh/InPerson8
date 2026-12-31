@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { boxOf, CENTER, coverOf, FRAME, moved, resized, toNV12 } = require('../ui/picture');
+const { backdropOf, boxOf, CENTER, coverOf, cutOut, FRAME, moved, resized, toNV12 } = require('../ui/picture');
 
 test('a video fits in its box and keeps its shape', () => {
   assert.deepEqual(FRAME, { width: 1280, height: 720 });
@@ -44,4 +44,46 @@ test('every pixel lands in its own place', () => {
   const out = new Uint8Array(12);
   toNV12(pixels, 4, 2, out);
   assert.deepEqual([...out], [235, 235, 235, 235, 235, 235, 235, 16, 128, 128, 128, 128]);
+});
+
+// A picture of 100 x 60 with `edge` all around and `middle` in the middle.
+function pictureOf(edge, middle = [200, 40, 40]) {
+  const [width, height] = [100, 60];
+  const pixels = [];
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) pixels.push(...(x > 20 && x < 80 && y > 10 ? middle : edge), 255);
+  return { width, height, data: Uint8ClampedArray.from(pixels) };
+}
+
+test('a green screen is found by the edges of the picture', () => {
+  for (const green of [[0, 177, 64], [0, 255, 0], [60, 160, 70], [70, 140, 80]]) assert.equal(backdropOf(pictureOf(green))?.sure, true, green.join());
+  for (const grass of [[80, 130, 50], [60, 140, 40]]) assert.equal(backdropOf(pictureOf(grass))?.sure, false, grass.join()); // the user can still remove it
+  for (const other of [[0, 0, 0], [255, 255, 255], [100, 160, 230], [200, 150, 120], [255, 255, 0]]) assert.equal(backdropOf(pictureOf(other)), null, other.join());
+  assert.equal(backdropOf(pictureOf([20, 20, 20], [0, 177, 64])), null); // something green in the middle is not a background
+});
+
+test('the green goes, with its shadows and light spots, and the rest stays', () => {
+  const { color } = backdropOf(pictureOf([10, 170, 70]));
+  const after = (...pixel) => {
+    const pixels = Uint8ClampedArray.from([...pixel, 255]);
+    cutOut(pixels, color);
+    return [...pixels];
+  };
+  for (const green of [[10, 170, 70], [30, 190, 90], [8, 120, 50], [0, 177, 64]]) assert.equal(after(...green)[3], 0, green.join());
+  for (const pixel of [[0, 0, 0], [255, 255, 255], [128, 128, 128], [200, 150, 120], [90, 60, 40], [220, 30, 30], [30, 60, 200], [250, 220, 40]]) assert.deepEqual(after(...pixel), [...pixel, 255], pixel.join());
+  const [red, green, blue, alpha] = after(100, 160, 95); // half of an edge
+  assert.ok(alpha > 0 && alpha < 255 && green <= Math.max(red, blue), 'an edge is partly there, and not green');
+});
+
+test('a green screen that is brighter in the middle than along the edges goes too', () => {
+  const { color } = backdropOf(pictureOf([30, 80, 35]));
+  for (const green of [[30, 80, 35], [60, 160, 70], [75, 200, 88], [50, 170, 60]]) {
+    const pixels = Uint8ClampedArray.from([...green, 255]);
+    cutOut(pixels, color);
+    assert.equal(pixels[3], 0, green.join());
+  }
+  for (const pixel of [[40, 40, 40], [255, 255, 255], [200, 150, 120], [250, 220, 40], [30, 60, 200]]) {
+    const pixels = Uint8ClampedArray.from([...pixel, 255]);
+    cutOut(pixels, color);
+    assert.deepEqual([...pixels], [...pixel, 255], pixel.join());
+  }
 });
