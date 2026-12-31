@@ -219,4 +219,7 @@ function createYoutube({ dir, tools = TOOLS, run, fetch = globalThis.fetch }) {
   };
 }
 
-module.exports = { around, bytesFor, createYoutube, videoIn };
+// The player of the window asks for all that is left of a file, for which YouTube is as slow. When it gets a piece, it asks for the next.
+const pieceOf = (range) => range?.replace(/^bytes=(\d+)-$/, (_, first) => `bytes=${first}-${Number(first) + PIECE - 1}`);
+
+module.exports = { around, bytesFor, createYoutube, pieceOf, videoIn };

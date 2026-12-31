@@ -5,7 +5,7 @@ const { createObsCamera } = require('./camera');
 const { createLibrary } = require('./library');
 const { serve } = require('./serve');
 const { createUpdates } = require('./updates');
-const { createYoutube } = require('./youtube');
+const { createYoutube, pieceOf } = require('./youtube');
 
 const UI = path.join(__dirname, '..', 'ui');
 // The only things outside the app that its windows may open.
@@ -161,6 +161,9 @@ app.whenReady().then(() => {
   nativeTheme.themeSource = 'dark';
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => callback(['media', 'speaker-selection'].includes(permission)));
   library = createLibrary({ dir: app.getPath('userData') });
+  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://*.googlevideo.com/*'] }, ({ requestHeaders: { Range, ...others } }, send) => {
+    send({ requestHeaders: Range ? { ...others, Range: pieceOf(Range) } : others });
+  });
   protocol.handle('library', ({ url, headers }) => {
     try {
       return serve(library.pathOf(new URL(url).pathname.slice(1)), headers.get('range'));

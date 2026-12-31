@@ -42,7 +42,7 @@ Everything else below is a proposal. The ones that change what the user notices 
 | Is putting webcam and video together fast enough? | Yes. 4 ms for each frame, out of the 33 ms there are at 30 frames a second |
 | Can a part be cut out of an MP4 with `bytesFor`, as for sound? | Yes, with a local file. The part keeps the times of the whole video |
 | Do picture and sound of a recording match? | WebM with VP9: 25 ms apart. MP4: about 105 ms. So recordings are WebM |
-| Does the picture of a real YouTube video download? | **Not known.** YouTube refused every lookup that day: "Sign in to confirm you're not a bot" |
+| Does the picture of a real YouTube video download? | **Yes**, on 2027-01-01. 720p comes as two files, and a minute takes about a second. The day before, YouTube refused every lookup |
 | Does the native package work inside Electron? | Yes, at a steady 30 frames a second from a hidden window. In the installed app: **not tested yet**, so that comes first |
 
 ## How it works
@@ -155,6 +155,12 @@ and changes the same files, so this starts once that is committed.
   message to undo it. A button on its panel turns it off and on. Other green edges, such as grass, get the button only.
 - **The files of videos are in `videos/`**, not in `sounds/`: version 1.3.1 deletes every file in `sounds/` that no sound uses.
 - **A chosen webcam that is not connected** is never replaced by another one. The switch says so and stays off.
+
+## Added during steps 3 and 4
+
+- **YouTube slows down for large requests**, from about 10 MB: 19 MB took 39 seconds. So the download and the player ask for pieces of 8 MB.
+- **Video files can be added to a video** in the timeline, not only audio files.
+- **Step 2, recording from the camera**, comes after these, because Joshy asked for YouTube and the timeline first.
 
 ## Not in this version
 

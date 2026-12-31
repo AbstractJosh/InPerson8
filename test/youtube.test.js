@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { around, bytesFor, createYoutube, videoIn } = require('../src/youtube');
+const { around, bytesFor, createYoutube, videoIn, pieceOf } = require('../src/youtube');
 
 const ID = 'aqz-KE-bpKQ';
 const ADDRESS = 'https://rr1.googlevideo.com/videoplayback?id=1';
@@ -198,4 +198,11 @@ test('a large picture is asked for in pieces, because YouTube slows down for mor
   const part = await youtube.part(ID, null, true);
   assert.ok(part.picture.equals(Buffer.concat([picture.init, picture.bytes.subarray(-20e6)])));
   assert.ok(asked.every(([first, last]) => last - first < 10e6), JSON.stringify(asked));
+});
+
+test('the player asks for a piece too, not for all that is left', () => {
+  assert.equal(pieceOf('bytes=0-'), 'bytes=0-7999999');
+  assert.equal(pieceOf('bytes=7897088-'), 'bytes=7897088-15897087');
+  assert.equal(pieceOf('bytes=5-9'), 'bytes=5-9');
+  assert.equal(pieceOf(undefined), undefined);
 });

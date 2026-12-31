@@ -27,14 +27,14 @@ before recording from the camera (step 2), which comes last now.
 
 ## Tasks
 
-- [ ] **1. The part with its picture** (`src/youtube.js`, `src/main.js`; `test/youtube.test.js`): the format, both addresses only from
+- [x] **1. The part with its picture** (`src/youtube.js`, `src/main.js`; `test/youtube.test.js`): the format, both addresses only from
       googlevideo, a video without a picture still works for sounds, `end` in `bytesFor`, the picture covers the sound.
-- [ ] **2. The search** (`ui/youtube.js`, `ui/board.html`, `ui/style.css`, `ui/videos.js`, `ui/files.js`): the picture in the player, **From
+- [x] **2. The search** (`ui/youtube.js`, `ui/board.html`, `ui/style.css`, `ui/videos.js`, `ui/files.js`): the picture in the player, **From
       file** and **From YouTube** in the plus panel of the video board, Add and Pin make videos there.
-- [ ] **3. Shots and the reel** (`ui/timeline.js`, `ui/reel.js`, `ui/videos.js`, `ui/camera.js`, `ui/board.js`; `test/timeline.test.js`).
-- [ ] **4. The timeline of a video** (`ui/editor.js`, `ui/board.html`, `ui/style.css`): the picture above it, scrubbing, saving in the right
+- [x] **3. Shots and the reel** (`ui/timeline.js`, `ui/reel.js`, `ui/videos.js`, `ui/camera.js`, `ui/board.js`; `test/timeline.test.js`).
+- [x] **4. The timeline of a video** (`ui/editor.js`, `ui/board.html`, `ui/style.css`): the picture above it, scrubbing, saving in the right
       list, back to the right board.
-- [ ] **5. In the app**, silently and on the second screen: a real video from YouTube watched, added and pinned; picture and sound within 0.1 s
+- [x] **5. In the app**, silently and on the second screen: a real video from YouTube watched, added and pinned; picture and sound within 0.1 s
       in a real video with flashes and beeps; an edit with many cuts; loops of an edit; green screens in a video of two files; the soundboard
       as before.
 - [ ] **6. README, one independent review, fixes.**

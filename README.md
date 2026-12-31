@@ -43,7 +43,7 @@ that app first.
 - **Add a sound** with the **+** panel. **From file** takes MP3, WAV, OGG, Opus, FLAC, M4A, and the sound of MP4 and WebM videos, up to
   15 minutes each. InPerson8 keeps its own copy. You can also drop files on the window.
 - **From recording** records up to 30 seconds from your microphone. The recording becomes a sound like any other.
-- **From YouTube** searches YouTube, or takes a link to a video. Press **Listen** to hear a video first. Only you hear it, as loud as it
+- **From YouTube** searches YouTube, or takes a link to a video. Press **Listen** to watch and hear a video first. Only you hear it, as loud as it
   will be on the board. A video of up to a minute has an **Add** button, which adds all of it. In a longer one, find the part you want and
   press **Pin**: InPerson8 adds the 30 seconds before and after it and opens them in the timeline. The first time, InPerson8 downloads
   the two programs it needs for this, 26 MB. YouTube's terms do not allow downloading without permission, so use it for videos that you
@@ -60,8 +60,9 @@ that app first.
 
 **Video board** at the top opens it. The shortcuts of your sounds work there too, and those of your videos on the soundboard.
 
-- **Add a video** with the **+** panel, or drop it on the window: MP4, WebM and whatever else Chrome can play, up to 15 minutes and 500 MB
-  each. The picture at the top is what other people see while the camera is on. Without it, videos play in InPerson8 only.
+- **Add a video** with the **+** panel, or drop it on the window. **From file** takes MP4, WebM and whatever else Chrome can play, up to
+  15 minutes and 500 MB each. **From YouTube** works like it does for sounds, and adds videos with their picture, at up to 720p.
+- **The picture at the top** is what other people see while the camera is on. Without it, videos play in InPerson8 only.
 - **One video plays at a time**, with its sound. The sound goes to your virtual mic if you have one, and you hear it either way.
 - **The place:** a video plays in the center, at half the size of the picture. Press the frame icon to put it somewhere else: drag it, or
   drag a corner to resize it. The arrow keys, + and - do the same. Double-click to put it back.
@@ -93,8 +94,12 @@ hear the editor.
 | -, =, \ | Zoom out, zoom in, show everything. Ctrl+scroll zooms too |
 
 Drag a clip to move it and its ends to trim it. Dropping it on another clip covers that part. Hold Ctrl to push the other clip back
-instead. Click the name at the top left to rename the sound. The arrow next to it goes back to the board, and asks first if something is
+instead. Click the name at the top left to rename the sound or video. The arrow next to it goes back to the board, and asks first if something is
 not saved. Saving removes the empty space before the first clip.
+
+A video has its picture above the timeline, and every change to a clip changes its picture and its sound together. You can add other videos
+and audio files to it. Where clips with a picture overlap, the top lane is the one you see. Where there is none, other people see only your
+webcam.
 
 The knobs at the top right are for the selected clips. **Pitch** goes from an octave down to an octave up, in semitones, and the clip keeps
 its length. To change only a part, cut the clip on both sides of it first. **Volume** makes a clip quieter or louder. Double-click a knob
