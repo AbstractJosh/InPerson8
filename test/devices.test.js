@@ -46,3 +46,16 @@ test('a device in another USB port is still the same device', () => {
 test('the user can choose to use no mic', () => {
   assert.equal(pickDevices([mic], { mic: { id: '', label: '' } }).mic, null);
 });
+
+test('the webcam and the camera of OBS are told apart', () => {
+  const webcam = device('videoinput', 'w', 'USB Camera (0c45:6366)');
+  const other = device('videoinput', 'o', 'HD Webcam (046d:082d)');
+  const obs = device('videoinput', 'v', 'OBS Virtual Camera');
+  const picked = pickDevices([obs, webcam, other, mic], {});
+  assert.deepEqual(picked.cameras, [webcam, other]);
+  assert.equal(picked.camera, webcam);
+  assert.equal(picked.obs, obs);
+  assert.equal(pickDevices([webcam, other], { camera: { id: 'gone', label: other.label } }).camera, other);
+  assert.equal(pickDevices([webcam], { camera: { id: '', label: '' } }).camera, null); // the user wants none
+  assert.equal(pickDevices([webcam], {}).obs, null);
+});
