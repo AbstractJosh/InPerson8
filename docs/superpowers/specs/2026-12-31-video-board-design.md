@@ -144,14 +144,21 @@ and changes the same files, so this starts once that is committed.
 
 1. The camera is off at every start.
 2. A new video replaces the one that plays.
-3. A video plays once and disappears. It does not loop.
+3. A video plays once and disappears, unless its loop is on. Then it plays until it is pressed again. (Joshy asked for this during step 1.)
 4. Each video remembers its own place and size.
 5. Camera recordings are up to 30 seconds, files up to 15 minutes.
 6. The picture is 1280 x 720 at 30 frames a second.
 
+## Added during step 1
+
+- **Green screens.** Joshy asked for this. A video with the green of a screen along its edges loses that background when it is added, with a
+  message to undo it. A button on its panel turns it off and on. Other green edges, such as grass, get the button only.
+- **The files of videos are in `videos/`**, not in `sounds/`: version 1.3.1 deletes every file in `sounds/` that no sound uses.
+- **A chosen webcam that is not connected** is never replaced by another one. The switch says so and stays off.
+
 ## Not in this version
 
-Several videos at once, looping, green screen, moving a video while it plays, effects and transitions, small pictures inside the clips on
+Several videos at once, blue screens and picking the color of a background, effects and transitions, small pictures inside the clips on
 the timeline, and signing in to YouTube.
 
 ## Checks
