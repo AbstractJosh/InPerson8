@@ -151,7 +151,8 @@ async function lookAt(clips) {
   const shots = shotsOf(clips);
   const firsts = shots.filter((shot) => shots.find(({ file }) => file === shot.file) === shot);
   const stills = await Promise.all(firsts.map(stillOf));
-  const found = stills.map(withoutGreen);
+  const greens = stills.map(withoutGreen);
+  const found = greens.some((one) => one?.sure) ? greens.map((one) => (one?.sure ? one : null)) : greens; // grass stays next to a green screen
   return { still: stills[0], cut: found[0]?.cut, backdrops: new Map(firsts.flatMap(({ file }, i) => (found[i] ? [[file, found[i].backdrop]] : []))) };
 }
 

@@ -206,3 +206,9 @@ test('the player asks for a piece too, not for all that is left', () => {
   assert.equal(pieceOf('bytes=5-9'), 'bytes=5-9');
   assert.equal(pieceOf(undefined), undefined);
 });
+
+test('when the first lookup has no picture, adding a video looks again', async () => {
+  const picture = audioFile();
+  const { youtube } = setup({ answers: [both({ requested_formats: undefined, url: ADDRESS }), both()], picture: picture.bytes });
+  assert.ok((await youtube.part(ID, 95, true)).picture.length);
+});

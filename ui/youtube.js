@@ -105,7 +105,7 @@ function createResult(video) {
     const added = await addVideo(video, null, to);
     button.disabled = false;
     say(button, added ? 'Add again' : 'Add', video);
-    if (added) showToast(`Added ${added.name}${added.cutOut ? ' without its green background' : ''}`, 'Go to the board', () => go(to));
+    if (added) showToast(`Added ${added.name}${added.cutOut ? ' without its green background' : ''}`, 'Go to the board', () => (editing ? leaveEditor() : go(to)));
   });
   say(row.querySelector('.listen'), toListen(), video);
   row.querySelector('.listen').addEventListener('click', () => (listening?.row === row ? closePlayer() : listen(video, row)));
@@ -157,6 +157,7 @@ async function listen(video, row) {
   Object.assign(el('place'), { max: video.seconds, step: short ? 0.1 : 1, value: 0 });
   el('drop-pin').hidden = short;
   player.hidden = false;
+  player.scrollIntoView({ block: 'nearest' });
   await load(mine);
 }
 
@@ -207,7 +208,11 @@ function follow() {
 preview.addEventListener('playing', () => scene.play().catch(() => {}));
 for (const name of ['pause', 'waiting']) preview.addEventListener(name, () => scene.pause());
 for (const name of ['pause', 'seeking', 'timeupdate']) preview.addEventListener(name, follow);
-scene.addEventListener('error', () => { if (scene.hasAttribute('src')) scene.hidden = true; }); // the sound is enough to find a place
+scene.addEventListener('error', () => {
+  if (!listening || !scene.hasAttribute('src')) return;
+  if (listening.attempt) scene.hidden = true; // the sound is enough to find a place
+  else load(Object.assign(listening, { attempt: 1 }));
+});
 
 preview.addEventListener('timeupdate', () => {
   if (!listening || preview.seeking || player.classList.contains('loading')) return;

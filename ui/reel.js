@@ -78,9 +78,9 @@ function createReel(onSeeked = () => {}) {
     // What to show at `time`: { film, file }, or null when there is no picture then. Asked again and again while it plays.
     at(time, { playing = true, loop = false } = {}) {
       const shot = shotAt(time);
-      const again = playing && time < last - LATE; // a loop went back to its start
+      if (playing && time < last - LATE) film.shot = null; // a loop went back to its start, where the other film waits
       last = time;
-      if (shot && (film.shot !== shot || again)) {
+      if (shot && film.shot !== shot) {
         if (other.shot === shot) [film, other] = [other, film];
         else aim(film, shot, time);
         other.pause();

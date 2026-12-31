@@ -100,7 +100,7 @@ function createPanel(id) {
   find('.place').addEventListener('click', () => placeVideo(id));
   find('.loop').addEventListener('click', () => toggleLoop(id));
   find('.cut-out').addEventListener('click', () => toggleCutOut(id));
-  for (const part of ['.place', '.loop']) find(part).hidden = !soundOf(id).place;
+  find('.loop').hidden = !soundOf(id).place;
   find('.delete').addEventListener('click', () => {
     const sound = soundOf(id);
     const at = listOf(sound).indexOf(sound);
@@ -156,7 +156,7 @@ async function setKeys(id, keys) {
 async function loadSound(panel, { id, clips }) {
   const key = JSON.stringify(clips);
   if (panel.clips === key) return;
-  panel.clips = key;
+  Object.assign(panel, { clips: key, buffer: null }); // until it is ready, it cannot be played as it was
   try {
     const buffer = clips.length ? await render(clips, await loadFiles(clips)) : null;
     const pictures = await lookAt(clips);
@@ -167,8 +167,9 @@ async function loadSound(panel, { id, clips }) {
     Object.assign(panel, { buffer: null, still: null, cut: null, backdrops: new Map(), bars: null, broken: true });
   }
   panel.find('.cut-out').hidden = !panel.backdrops.size;
+  panel.find('.place').hidden = !panel.still;
   panel.root.classList.toggle('broken', panel.broken);
-  panel.root.title = panel.broken ? 'This sound is empty or its file is missing' : '';
+  panel.root.title = panel.broken ? 'This is empty, or a file of it is missing' : '';
   drawBars(panel, null);
 }
 
@@ -314,7 +315,7 @@ document.addEventListener('drop', (event) => {
   event.preventDefault();
   document.body.classList.remove('dropping');
   const files = [...event.dataTransfer.files];
-  if (!editing) return view === 'videos' ? addVideos(files) : addFiles(files);
+  if (!editing) return tab === 'videos' ? addVideos(files) : addFiles(files);
   const { time, lane } = pointAt(event);
   addClips(files, snapped(time, snapPoints()), lane);
 });

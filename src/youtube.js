@@ -153,7 +153,7 @@ function createYoutube({ dir, tools = TOOLS, run, fetch = globalThis.fetch }) {
 
   async function partOf({ seconds, sound, picture }, pin, withPicture) {
     const { from, to } = around(pin, seconds);
-    if (withPicture && !picture) throw new Error('YouTube has no picture for this video that InPerson8 can show');
+    if (withPicture && !picture) throw Object.assign(new Error('YouTube has no picture for this video that InPerson8 can show'), { refused: true }); // another lookup can bring one
     // Blocks are about ten seconds long, so there is a little more than asked for. `in` and `out` say what to use.
     const { bytes, start, end } = await cutOut(sound, from, to, 'sound');
     const part = { bytes, in: from - start, out: to - start, pin: pin === null ? 0 : pin - from };

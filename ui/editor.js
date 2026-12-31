@@ -93,10 +93,12 @@ async function importClip(file, ofVideo) {
 async function addClips(files, at = null, lane = 0) {
   const id = editing;
   const problems = [];
+  document.body.classList.add('busy');
   for (const file of files) {
     try {
       const { clip: added, buffer } = await importClip(file, isVideo());
-      if (editing !== id) return; // closed meanwhile
+      while (drag) await new Promise((resolve) => { setTimeout(resolve, 50); }); // it ends with the edit that it began with
+      if (editing !== id) break; // closed meanwhile
       keep(added.file, buffer);
       const clip = { ...added, lane, start: at ?? duration(edit.clips.filter((other) => other.lane === lane)) };
       if (at !== null) at = end(clip);
@@ -107,6 +109,7 @@ async function addClips(files, at = null, lane = 0) {
       problems.push(error.message);
     }
   }
+  document.body.classList.remove('busy');
   if (problems.length) showProblem(problems.join('. '));
 }
 

@@ -41,7 +41,7 @@
 
   <main id="panels">
     <!-- The last panel. It asks where the next sound comes from, and shows a recording while it is made. -->
-    <div id="add" class="add">
+    <div id="add" class="adder">
       <button id="plus" class="plus" type="button" aria-label="Add a sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="note">Or drop audio files here</span></button>
       <div id="choices" class="choices" hidden>
         <button id="from-file" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>From file</button>
@@ -68,7 +68,7 @@
       </div>
     </div>
     <div id="clips">
-      <div id="add-video" class="add">
+      <div id="add-video" class="adder">
         <button id="plus-video" class="plus" type="button" aria-label="Add a video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="note">Or drop videos here</span></button>
         <div id="video-choices" class="choices" hidden>
           <button id="video-from-file" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>From file</button>
@@ -200,7 +200,7 @@
         <button class="icon place" type="button" title="Put it somewhere else in the picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3z"/><path class="inner" d="M11 11h7v5h-7z"/></svg></button>
         <button class="icon loop" type="button" title="Loop: play it until you press it again"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l3 3-3 3M20 6H8a4 4 0 0 0-4 4v1M7 21l-3-3 3-3M4 18h12a4 4 0 0 0 4-4v-1"/></svg></button>
         <button class="icon cut-out" type="button" title="Remove the green background" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-dasharray="3 3" d="M3 3h18v18H3z"/><path class="inner" d="M12 7a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM7 21a5 5 0 0 1 10 0z"/></svg></button>
-        <button class="icon edit" type="button" title="Edit the audio"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></svg></button>
+        <button class="icon edit" type="button" title="Edit"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></svg></button>
         <button class="icon delete" type="button" title="Delete"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></svg></button>
       </div>
       <button class="icon stop" type="button" title="Stop" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10H7z"/></svg></button>

@@ -81,3 +81,14 @@ test('while it does not play, the film stands still at the moment asked for', ()
   }
   assert.deepEqual(seen(reel.at(5, { playing: false })), ['b.mp4', 22]); // the very end is still the last picture
 });
+
+test('in a loop, a picture that begins after the sound is ready in every round', async () => {
+  const reel = createReel();
+  await reel.open([{ id: 'm', file: 'm.mp3', lane: 0, start: 0, in: 0, out: 6 }, film('a', 2, 10, 13, { lane: 1 })]);
+  for (const time of [0, 2, 4.9, 5.5]) reel.at(time, { loop: true });
+  assert.equal(reel.at(0, { loop: true }), null);
+  const waiting = reel.films.find((each) => each.currentTime === 10);
+  const { seeks } = waiting;
+  const look = reel.at(2, { loop: true });
+  assert.deepEqual([look.film === waiting, look.film.seeks], [true, seeks]);
+});
