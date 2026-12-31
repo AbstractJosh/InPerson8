@@ -100,6 +100,25 @@ function plan(clips, from) {
   });
 }
 
+// What to show, in order: parts with one picture and no break in it, each from second `at` of its `file`. The top lane covers the others.
+function shotsOf(clips) {
+  const pictures = clips.filter(({ picture }) => picture);
+  const times = [...new Set(pictures.flatMap((clip) => [clip.start, end(clip)]))].sort((a, b) => a - b);
+  const shots = [];
+  times.slice(1).forEach((to, i) => {
+    const from = times[i];
+    if (to - from < NEAR) return;
+    const there = pictures.filter((clip) => clip.start < to - NEAR && end(clip) > from + NEAR);
+    if (!there.length) return;
+    const { picture: { file, shift }, start, in: first } = there.reduce((top, clip) => (clip.lane < top.lane ? clip : top));
+    const at = first + shift + from - start;
+    const before = shots.at(-1);
+    if (before?.file === file && Math.abs(before.to - from) < NEAR && Math.abs(before.at + from - before.from - at) < NEAR) before.to = to; // cut, but nothing was taken away
+    else shots.push({ file, at, from, to });
+  });
+  return shots;
+}
+
 const stretches = new WeakMap(); // sound -> its stretched copies: { pitch, from, to, buffer }
 
 // Prepares the pitched clips. That takes about half a second for every minute of sound, so do it before reading the clock.
@@ -147,4 +166,4 @@ function render(clips, buffers, sampleRate = 48000) {
   return context.startRendering();
 }
 
-if (typeof module !== 'undefined') module.exports = { cut, dock, drop, duration, end, move, plan, remove, removeLane, snap, snapMove, trim };
+if (typeof module !== 'undefined') module.exports = { cut, dock, drop, duration, end, move, plan, remove, removeLane, shotsOf, snap, snapMove, trim };

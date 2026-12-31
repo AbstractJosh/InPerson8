@@ -8,9 +8,11 @@ const { around, bytesFor, createYoutube, videoIn } = require('../src/youtube');
 
 const ID = 'aqz-KE-bpKQ';
 const ADDRESS = 'https://rr1.googlevideo.com/videoplayback?id=1';
+const PICTURE = 'https://rr1.googlevideo.com/videoplayback?id=2';
+const both = (more = {}) => ({ id: ID, title: 'A film', channel: 'Blender', duration: 200, requested_formats: [{ vcodec: 'avc1.4D401F', acodec: 'none', url: PICTURE, http_headers: {} }, { vcodec: 'none', acodec: 'mp4a.40.2', url: ADDRESS, http_headers: {} }], ...more });
 
 // An M4A file as YouTube makes them: what describes the sound, the table, then ten seconds of sound in every block.
-function audioFile({ blocks = 20, size = 100, version = 0 } = {}) {
+function audioFile({ blocks = 20, size = 100, version = 0, seconds = 10 } = {}) {
   const box = (type, body) => {
     const head = Buffer.alloc(8);
     head.writeUInt32BE(body.length + 8);
@@ -25,15 +27,16 @@ function audioFile({ blocks = 20, size = 100, version = 0 } = {}) {
   for (let block = 0; block < blocks; block++) {
     const at = (wide ? 32 : 24) + block * 12;
     table.writeUInt32BE(size, at);
-    table.writeUInt32BE(10000, at + 4);
+    table.writeUInt32BE(seconds * 1000, at + 4);
   }
   const init = Buffer.concat([box('ftyp', Buffer.alloc(8)), box('moov', Buffer.alloc(40))]);
   return { init, bytes: Buffer.concat([init, box('sidx', table), ...Array.from({ length: blocks }, (_, block) => Buffer.alloc(size, block + 1))]) };
 }
 
 // Stands in for yt-dlp and for YouTube's servers.
-function setup({ seconds = 200, answers = [], file = audioFile().bytes, refuse = 0 } = {}) {
+function setup({ seconds = 200, answers = [], file = audioFile().bytes, picture = null, refuse = 0 } = {}) {
   const ran = [];
+  const asked = []; // the bytes of every download
   const youtube = createYoutube({
     dir: fs.mkdtempSync(path.join(os.tmpdir(), 'inperson8-')),
     run: async (name, args) => {
@@ -46,10 +49,11 @@ function setup({ seconds = 200, answers = [], file = audioFile().bytes, refuse =
       if (refuse instanceof Error) throw refuse;
       if (refuse-- > 0) return new Response('', { status: 403 });
       const [, first, last] = /^bytes=(\d+)-(\d+)$/.exec(headers.Range);
-      return new Response(file.subarray(+first, +last + 1), { status: 206 });
+      asked.push([+first, +last]);
+      return new Response((url === PICTURE ? picture : file).subarray(+first, +last + 1), { status: 206 });
     },
   });
-  return { youtube, ran };
+  return { youtube, ran, asked };
 }
 
 test('a link to a video is recognised, and a search is not', () => {
@@ -75,9 +79,9 @@ test('the table in the file says which bytes hold those seconds', () => {
   for (const version of [0, 1]) {
     const { init, bytes } = audioFile({ version });
     const data = bytes.length - 20 * 100;
-    assert.deepEqual(bytesFor(bytes, 70, 130), { init: init.length, first: data + 700, last: data + 1299, start: 70 });
-    assert.deepEqual(bytesFor(bytes, 75, 81), { init: init.length, first: data + 700, last: data + 899, start: 70 });
-    assert.deepEqual(bytesFor(bytes, 0, Infinity), { init: init.length, first: data, last: data + 1999, start: 0 });
+    assert.deepEqual(bytesFor(bytes, 70, 130), { init: init.length, first: data + 700, last: data + 1299, start: 70, end: 130 });
+    assert.deepEqual(bytesFor(bytes, 75, 81), { init: init.length, first: data + 700, last: data + 899, start: 70, end: 90 });
+    assert.deepEqual(bytesFor(bytes, 0, Infinity), { init: init.length, first: data, last: data + 1999, start: 0, end: 200 });
   }
   assert.throws(() => bytesFor(Buffer.from('not audio, but long enough to look at'), 0, 1), /sound/);
 });
@@ -108,14 +112,14 @@ test('what the user types is only ever text to search for', async () => {
 test('a pasted link is looked up once, also when the user then listens to it', async () => {
   const { youtube, ran } = setup();
   assert.deepEqual(await youtube.search(`https://youtu.be/${ID}`), [{ id: ID, title: 'A film', channel: 'Blender', seconds: 200 }]);
-  assert.equal(await youtube.listen(ID), ADDRESS);
+  assert.deepEqual(await youtube.listen(ID), { sound: ADDRESS, picture: null });
   assert.equal(ran.length, 1);
 });
 
 test('when the quick way fails, yt-dlp is updated once and the thorough way follows', async () => {
   const refused = Object.assign(new Error('failed'), { stderr: "ERROR: [youtube] aqz-KE-bpKQ: Sign in to confirm you're not a bot. Use --cookies" });
   const { youtube, ran } = setup({ answers: [refused, {}, undefined, refused, refused] });
-  assert.equal(await youtube.listen(ID), ADDRESS);
+  assert.deepEqual(await youtube.listen(ID), { sound: ADDRESS, picture: null });
   assert.deepEqual(ran.map((args) => args.includes('-U')), [false, true, false]);
   assert.ok(ran[2].some((arg) => arg.startsWith('quickjs:')));
   await assert.rejects(youtube.listen('jNQXAC9IVRw'), { message: "YouTube did not give this: Sign in to confirm you're not a bot" });
@@ -132,7 +136,7 @@ test('for an address that YouTube refuses there is a new one, first the quick wa
   }
   await assert.rejects(setup({ refuse: 9 }).youtube.part(ID, 100), /refused/);
   const { youtube, ran } = setup();
-  for (const attempt of [0, 0, 1, 2]) assert.equal(await youtube.listen(ID, attempt), ADDRESS);
+  for (const attempt of [0, 0, 1, 2]) assert.deepEqual(await youtube.listen(ID, attempt), { sound: ADDRESS, picture: null });
   assert.deepEqual(ran.map(how), ['quick', 'quick', 'update', 'thorough']);
 });
 
@@ -164,4 +168,34 @@ test('the tools are used only when they are the ones that were released', async 
   assert.equal(youtube.ready(), true);
   assert.equal(percents.at(-1), 100);
   assert.deepEqual(fs.readdirSync(dir).sort(), ['qjs.exe', 'yt-dlp.exe']);
+});
+
+test('a video has an address for its picture too, and only from YouTube', async () => {
+  const { youtube, ran } = setup({ answers: [both()] });
+  assert.deepEqual(await youtube.listen(ID), { sound: ADDRESS, picture: PICTURE });
+  assert.match(ran[0][ran[0].indexOf('-f') + 1], /^bv\[vcodec\^=avc1\].*\+/);
+  const elsewhere = both();
+  elsewhere.requested_formats[0].url = 'https://googlevideo.com.example.com/x';
+  assert.deepEqual(await setup({ answers: [elsewhere] }).youtube.listen(ID), { sound: ADDRESS, picture: null });
+});
+
+test('the picture of a part covers all of its sound, and says how far apart their times are', async () => {
+  // Blocks of sound are ten seconds long here, those of the picture four and a bit.
+  const picture = audioFile({ blocks: 50, size: 30, seconds: 4.1 });
+  const part = await setup({ answers: [both()], picture: picture.bytes }).youtube.part(ID, 95, true);
+  assert.deepEqual([part.in, part.out, part.pin, part.shift], [5, 65, 30, 60]); // the sound starts at 60, and the picture keeps its own times
+  assert.deepEqual(part.picture.subarray(0, picture.init.length), picture.init);
+  const blocks = [...new Set(part.picture.subarray(picture.init.length))];
+  assert.ok((blocks[0] - 1) * 4.1 <= 60 && blocks.at(-1) * 4.1 >= 130, blocks.join());
+  assert.equal((await setup({ answers: [both()], picture: picture.bytes }).youtube.part(ID, 95)).picture, undefined); // not downloaded for a sound
+  await assert.rejects(setup().youtube.part(ID, 95, true), /no picture/);
+});
+
+// It took 39 seconds for 19 MB at once, and one second for 10 MB.
+test('a large picture is asked for in pieces, because YouTube slows down for more', async () => {
+  const picture = audioFile({ blocks: 5, size: 4e6 });
+  const { youtube, asked } = setup({ seconds: 50, answers: [both({ duration: 50 })], picture: picture.bytes });
+  const part = await youtube.part(ID, null, true);
+  assert.ok(part.picture.equals(Buffer.concat([picture.init, picture.bytes.subarray(-20e6)])));
+  assert.ok(asked.every(([first, last]) => last - first < 10e6), JSON.stringify(asked));
 });

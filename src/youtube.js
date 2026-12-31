@@ -1,4 +1,4 @@
-// Finds videos on YouTube and gets a part of their sound. yt-dlp finds them; the bytes are downloaded here, which is much faster.
+// Finds videos on YouTube and gets a part of their sound, and of their picture. yt-dlp finds them; the bytes are downloaded here, which is much faster.
 const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
 const fs = require('node:fs');
@@ -13,9 +13,15 @@ const AROUND = 30; // seconds before and after the pin
 const MOST = 12; // search results
 const LAST_ATTEMPT = 2; // to get an address that works, counted from 0. ui/youtube.js counts the same way
 const OFFLINE = 'YouTube cannot be reached. Check your internet connection';
+const PIECE = 8e6; // bytes. YouTube sends more than ten million at once forty times slower
 const HEAD = 2 ** 18; // enough bytes for the table of a video of many hours
 const ID = /^[A-Za-z0-9_-]{11}$/;
 const SOUND = 'ba[ext=m4a][protocol=https][audio_channels<=?2]/ba[ext=m4a][protocol=https]';
+const PICTURE = 'bv[vcodec^=avc1][ext=mp4][protocol=https]'; // apart from the sound. YouTube has no quick way to get both in one file
+const HEIGHT = 720; // the picture is chosen to be this or less, also when it is a tall one
+
+// Where to download something, or null when that is not at YouTube.
+const trackOf = ({ url, http_headers: headers } = {}) => (URL.canParse(url) && /^https:\/\/[^/]+\.googlevideo\.com$/.test(new URL(url).origin) ? { url, headers } : null);
 
 const isId = (id) => typeof id === 'string' && ID.test(id); // it only ever goes into a link
 
@@ -40,12 +46,12 @@ function around(pin, seconds) {
   return { from: Math.max(0, pin - AROUND), to: Math.min(seconds, pin + AROUND) };
 }
 
-// An M4A file from YouTube starts with a description of the sound. After it comes a table (sidx) of how long every block of sound is,
-// and how many bytes. This finds the blocks between two moments, and when the first of them starts.
-function bytesFor(head, from, to) {
+// An M4A or MP4 file from YouTube starts with a description of what is in it. After it comes a table (sidx) of how long every block is, and
+// how many bytes. This finds the blocks between two moments, and when the first of them starts and the last one ends.
+function bytesFor(head, from, to, what = 'sound') {
   let at = 0;
   while (at + 8 <= head.length && head.toString('latin1', at + 4, at + 8) !== 'sidx') at += Math.max(8, head.readUInt32BE(at));
-  if (at + 40 > head.length) throw new Error('YouTube has no sound for this video that InPerson8 can read');
+  if (at + 40 > head.length) throw new Error(`YouTube has no ${what} for this video that InPerson8 can read`);
   const wide = head[at + 8] === 1;
   const units = head.readUInt32BE(at + 16); // in a second
   const gap = wide ? Number(head.readBigUInt64BE(at + 28)) : head.readUInt32BE(at + 24);
@@ -57,11 +63,11 @@ function bytesFor(head, from, to) {
   for (let row = rows; row < rows + count * 12; row += 12) {
     const size = head.readUInt32BE(row) & 0x7fffffff;
     const length = head.readUInt32BE(row + 4) / units;
-    if (time + length > from && time < to) part = { init: at, first: part?.first ?? byte, last: byte + size - 1, start: part?.start ?? time };
+    if (time + length > from && time < to) part = { init: at, first: part?.first ?? byte, last: byte + size - 1, start: part?.start ?? time, end: time + length };
     byte += size;
     time += length;
   }
-  if (!part) throw new Error('There is no sound at that place');
+  if (!part) throw new Error(`There is no ${what} at that place`);
   return part;
 }
 
@@ -109,9 +115,11 @@ function createYoutube({ dir, tools = TOOLS, run, fetch = globalThis.fetch }) {
   }
 
   async function lookUp(id, ...how) {
-    const { title, channel, duration, url, http_headers: headers } = await ask('--no-playlist', '-f', SOUND, ...how, '--', `https://www.youtube.com/watch?v=${id}`);
-    if (!(duration > 0) || !URL.canParse(url) || !/^https:\/\/[^/]+\.googlevideo\.com$/.test(new URL(url).origin)) throw new Error('YouTube has no sound for this video that InPerson8 can read');
-    const video = { id, title: String(title), channel: String(channel ?? ''), seconds: duration, url, headers };
+    const found = await ask('--no-playlist', '-S', `res:${HEIGHT}`, '-f', `${PICTURE}+(${SOUND})/${SOUND}`, ...how, '--', `https://www.youtube.com/watch?v=${id}`);
+    const { title, channel, duration, requested_formats: formats } = found; // no list when there is only the sound
+    const sound = trackOf(formats ? formats.find(({ vcodec }) => vcodec === 'none') : found);
+    if (!(duration > 0) || !sound) throw new Error('YouTube has no sound for this video that InPerson8 can read');
+    const video = { id, title: String(title), channel: String(channel ?? ''), seconds: duration, sound, picture: trackOf(formats?.find(({ acodec }) => acodec === 'none')) };
     videos.set(id, video);
     return video;
   }
@@ -135,13 +143,23 @@ function createYoutube({ dir, tools = TOOLS, run, fetch = globalThis.fetch }) {
     return Buffer.from(await response.arrayBuffer());
   }
 
-  async function cutOut(video, pin) {
-    const { from, to } = around(pin, video.seconds);
-    const head = await download(video, 0, HEAD - 1);
-    const { init, first, last, start } = bytesFor(head, from, to);
-    const sound = await download(video, first, last);
+  async function cutOut(track, from, to, what) {
+    const head = await download(track, 0, HEAD - 1);
+    const { init, first, last, start, end } = bytesFor(head, from, to, what);
+    const pieces = [head.subarray(0, init)];
+    for (let at = first; at <= last; at += PIECE) pieces.push(await download(track, at, Math.min(last, at + PIECE - 1)));
+    return { bytes: Buffer.concat(pieces), start, end };
+  }
+
+  async function partOf({ seconds, sound, picture }, pin, withPicture) {
+    const { from, to } = around(pin, seconds);
+    if (withPicture && !picture) throw new Error('YouTube has no picture for this video that InPerson8 can show');
     // Blocks are about ten seconds long, so there is a little more than asked for. `in` and `out` say what to use.
-    return { bytes: Buffer.concat([head.subarray(0, init), sound]), in: from - start, out: to - start, pin: pin === null ? 0 : pin - from };
+    const { bytes, start, end } = await cutOut(sound, from, to, 'sound');
+    const part = { bytes, in: from - start, out: to - start, pin: pin === null ? 0 : pin - from };
+    if (!withPicture) return part;
+    // It covers all of that sound, for when the user makes the clip longer. Its times are those of the whole video, `shift` more than in the sound.
+    return { ...part, picture: (await cutOut(picture, start, end, 'picture')).bytes, shift: start };
   }
 
   const brief = ({ id, title, channel, duration, seconds = duration }) => ({ id, title: String(title), channel: String(channel ?? ''), seconds });
@@ -181,13 +199,16 @@ function createYoutube({ dir, tools = TOOLS, run, fetch = globalThis.fetch }) {
       return entries.filter(({ id: found, duration }) => isId(found) && duration > 0).map(brief); // live streams have no length
     },
 
-    // The address of the sound. `attempt` counts the ones that did not play.
-    listen: async (id, attempt) => (await find(id, attempt)).url,
+    // The addresses of the sound and, if there is one, of the picture. `attempt` counts the ones that did not play.
+    async listen(id, attempt) {
+      const { sound, picture } = await find(id, attempt);
+      return { sound: sound.url, picture: picture?.url ?? null };
+    },
 
-    async part(id, pin) {
+    async part(id, pin, withPicture = false) {
       for (let attempt = 0; ; attempt++) {
         try {
-          return await cutOut(await find(id, attempt), pin);
+          return await partOf(await find(id, attempt), pin, withPicture);
         } catch (error) {
           if (!error.refused || attempt === LAST_ATTEMPT) throw error;
         }

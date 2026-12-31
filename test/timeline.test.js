@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { cut, dock, drop, duration, move, plan, remove, removeLane, snap, snapMove, trim } = require('../ui/timeline');
+const { cut, dock, drop, duration, move, plan, remove, removeLane, shotsOf, snap, snapMove, trim } = require('../ui/timeline');
 
 const clip = (id, start, length, more = {}) => ({ id, file: 'a.wav', lane: 0, start, in: 0, out: length, gain: 1, ...more });
 // What matters about a clip, in order of place: lane, start, in, out
@@ -104,4 +104,29 @@ test('moved clips snap with whichever end is nearest to something', () => {
   near(snapMove([1.8, 3.8], -0.5, points, 0.034), -0.5);
   // Rounding must not count as something near: this once kept every other move from snapping.
   for (let i = 1; i < 200; i++) near(snapMove([1.8, 3.8 + i / 7], -0.78, points, 0.034), -0.8);
+});
+
+// ---- Pictures ----
+
+const film = (file, start, from, to, more = {}) => ({ id: `${file}${start}`, file: `${file}.wav`, lane: 0, start, in: from, out: to, picture: { file: `${file}.mp4`, shift: 0 }, ...more });
+
+test('a video that was not cut is one shot', () => {
+  assert.deepEqual(shotsOf([film('a', 0, 0, 8)]), [{ file: 'a.mp4', at: 0, from: 0, to: 8 }]);
+  assert.deepEqual(shotsOf([film('a', 0, 5, 8, { picture: { file: 'a.mp4', shift: 60 } })]), [{ file: 'a.mp4', at: 65, from: 0, to: 3 }]);
+  assert.deepEqual(shotsOf([]), []);
+});
+
+test('a cut only begins a new shot when the picture jumps', () => {
+  const [first, second] = cut([film('a', 0, 0, 8)], 3);
+  assert.deepEqual(shotsOf([second, first]), [{ file: 'a.mp4', at: 0, from: 0, to: 8 }]);
+  assert.deepEqual(shotsOf([first, { ...second, start: 3, in: 5 }]), [{ file: 'a.mp4', at: 0, from: 0, to: 3 }, { file: 'a.mp4', at: 5, from: 3, to: 6 }]);
+  assert.deepEqual(shotsOf([first, film('b', 3, 0, 2)]), [{ file: 'a.mp4', at: 0, from: 0, to: 3 }, { file: 'b.mp4', at: 0, from: 3, to: 5 }]);
+});
+
+test('the picture of the top lane is shown, sound has none, and a gap is a gap', () => {
+  const music = { id: 'm', file: 'm.mp3', lane: 0, start: 0, in: 0, out: 20 };
+  assert.deepEqual(shotsOf([music, film('a', 0, 0, 8, { lane: 2 }), film('b', 2, 0, 3, { lane: 1 }), film('c', 10, 0, 1, { lane: 3 })]), [
+    { file: 'a.mp4', at: 0, from: 0, to: 2 }, { file: 'b.mp4', at: 0, from: 2, to: 5 }, { file: 'a.mp4', at: 5, from: 5, to: 8 }, { file: 'c.mp4', at: 0, from: 10, to: 11 },
+  ]);
+  assert.deepEqual(shotsOf([music]), []);
 });

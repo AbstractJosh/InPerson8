@@ -128,7 +128,10 @@ handle('youtube-ready', () => youtube.ready());
 handle('youtube-tools', () => youtube.getTools((percent) => tell('youtube-tools', percent)));
 handle('youtube-search', (text) => youtube.search(text));
 handle('youtube-listen', (id, attempt) => youtube.listen(id, attempt));
-handle('youtube-part', (id, pin) => youtube.part(id, pin));
+handle('youtube-part', async (id, pin, withPicture) => {
+  const { picture, ...part } = await youtube.part(id, pin, withPicture);
+  return picture ? { ...part, picture: library.store(picture, 'mp4', true) } : part; // too large to pass through the window
+});
 handleChange('set', (patch) => {
   library.set(patch);
   if ('pinned' in patch) pin();
