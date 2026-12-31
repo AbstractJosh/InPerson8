@@ -3,7 +3,7 @@
 # InPerson8
 
 A small soundboard that stays on top of your other windows. Play a sound with a click or a shortcut: you hear it, and so do the
-people on your call or in your game.
+people on your call or in your game. Videos work the same way, over the picture of your webcam.
 
 It runs on 64-bit Windows 10 and 11. [Download the newest version](https://github.com/AbstractJosh/InPerson8/releases/latest) and run
 the installer. It is not signed, so Windows may show a warning.
@@ -25,6 +25,19 @@ Windows does not let an app put sound into your real microphone. InPerson8 mixes
 Keep InPerson8 open while you talk. Your voice goes through it. It only opens your microphone when there is a virtual mic to send it to,
 and while you record.
 
+## Let other people see it
+
+Videos from the video board can play over your webcam, in the camera that other people see. For that, InPerson8 uses the virtual camera of
+[OBS](https://obsproject.com/).
+
+1. Install OBS, which is free. It does not have to be open. If you do use it, leave its own virtual camera off.
+2. In Discord or your browser, choose **OBS Virtual Camera** as your camera.
+3. In InPerson8, turn on **Camera** at the bottom of the window. It is off every time InPerson8 starts, and your webcam is closed while it
+   is off. You can choose another webcam, or none, in the settings.
+
+Keep InPerson8 open during the call. It can be minimized. If it says that another app is using your webcam, choose OBS Virtual Camera in
+that app first.
+
 ## The board
 
 - **Add a sound** with the **+** panel. **From file** takes MP3, WAV, OGG, Opus, FLAC, M4A, and the sound of MP4 and WebM videos, up to
@@ -42,6 +55,21 @@ and while you record.
   Shortcuts work in every app. A key on its own, such as F6, stops working elsewhere while InPerson8 is open.
 - **The pin** keeps the board on top. While it is on, clicking the board does not take the keyboard away from your game.
   A game in exclusive full screen still covers it, so use borderless or windowed mode.
+
+## The video board
+
+**Video board** at the top opens it. The shortcuts of your sounds work there too, and those of your videos on the soundboard.
+
+- **Add a video** with the **+** panel, or drop it on the window: MP4, WebM and whatever else Chrome can play, up to 15 minutes and 500 MB
+  each. The picture at the top is what other people see while the camera is on. Without it, videos play in InPerson8 only.
+- **One video plays at a time**, with its sound. The sound goes to your virtual mic if you have one, and you hear it either way.
+- **The place:** a video plays in the center, at half the size of the picture. Press the frame icon to put it somewhere else: drag it, or
+  drag a corner to resize it. The arrow keys, + and - do the same. Double-click to put it back.
+- **Loop** plays a video until you press it again.
+- **Green screens** go away by themselves when you add a video that has one. The icon with the person brings the background back. It is also
+  there for videos with another green around the edges, such as grass, but then you have to press it yourself.
+
+## Other things
 
 The welcome screen greets you with a different name every time. To see your own, enter it in the settings.
 
@@ -75,11 +103,11 @@ to put it back.
 
 When InPerson8 starts, it looks on GitHub for a newer version and asks before installing it. **Not now** asks again next time.
 **Don't ask again** stops looking until you tick **Look for updates when InPerson8 starts** in the settings. An update never restarts
-InPerson8 while it passes on your voice, while you record or while the timeline is open. It waits until you close the app. Version 0.1.0
+InPerson8 while it passes on your voice or your camera, while you record or while the timeline is open. It waits until you close the app. Version 0.1.0
 cannot do this, so install the next one by hand.
 
 Other than that, InPerson8 only uses the internet when you open **From YouTube**. Your searches and downloads go from your PC straight
-to YouTube, and the programs for it come from GitHub, also when they need an update. Your sounds and recordings stay on your PC.
+to YouTube, and the programs for it come from GitHub, also when they need an update. Your sounds, videos and recordings stay on your PC.
 
 ## Run it from the source
 
@@ -91,11 +119,11 @@ npm run dist
 ```
 
 The last one makes the installer. A release needs three files from `dist`: the installer, its `.blockmap` and `latest.yml`. Without them,
-installed copies do not see the update. Sounds, settings and the programs for YouTube are in `%APPDATA%\InPerson8`.
+installed copies do not see the update. Sounds, videos, settings and the programs for YouTube are in `%APPDATA%\InPerson8`.
 
 ## Credits
 
-[Electron](https://www.electronjs.org/), [electron-updater](https://www.electron.build/), and the [Instrument Sans](https://github.com/Instrument/instrument-sans) font under the SIL
+[Electron](https://www.electronjs.org/), [electron-updater](https://www.electron.build/), [koffi](https://koffi.dev/) under the MIT license, and the [Instrument Sans](https://github.com/Instrument/instrument-sans) font under the SIL
 Open Font License. [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [QuickJS-ng](https://github.com/quickjs-ng/quickjs) find the sounds on
-YouTube. They are separate programs with their own licenses, and are not part of InPerson8. The names on the welcome screen come from the
+YouTube. They are separate programs with their own licenses, and are not part of InPerson8. Neither is [OBS](https://obsproject.com/), whose virtual camera shows your videos. The names on the welcome screen come from the
 [popular names by country dataset](https://github.com/sigpwned/popular-names-by-country-dataset), which collects them from Wikipedia. The logo was generated with ChatGPT and redrawn as SVG. InPerson8 is under the [MIT license](LICENSE).
