@@ -232,3 +232,31 @@ test('a picture can be cropped, but not to something outside it', () => {
   library.saveSound(cropped(undefined));
   for (const wrong of [null, {}, { ...crop, x: 0.2 }, { ...crop, height: 0 }, { ...crop, y: -0.1 }, { ...crop, width: '1' }]) assert.throws(() => library.saveSound(cropped(wrong)), /not valid/, JSON.stringify(wrong));
 });
+
+test('a video can be muted, and stays that way', () => {
+  const dir = folder();
+  const library = createLibrary({ dir });
+  const video = videoOf(library.store(bytes, 'wav', true), library.store(bytes, 'mp4', true));
+  library.saveSound({ ...video, muted: true });
+  assert.equal(createLibrary({ dir }).get().videos[0].muted, true);
+  library.saveSound({ ...video, muted: false });
+  assert.deepEqual(library.get().videos, [video]);
+  assert.throws(() => library.saveSound({ ...video, muted: 'yes' }), /not valid/);
+});
+
+test('a sound moves to another place in the list, and stays there when it is saved again', () => {
+  const dir = folder();
+  const library = createLibrary({ dir });
+  const file = library.store(bytes, 'wav');
+  const [a, b, c] = ['a', 'b', 'c'].map((name) => soundOf(file, { id: `00000000-0000-4000-8000-00000000000${name}`, name }));
+  for (const sound of [a, b, c]) library.saveSound(sound);
+  const order = () => createLibrary({ dir }).get().sounds.map(({ name }) => name).join('');
+  library.saveSound(a, 2);
+  assert.equal(order(), 'bca');
+  library.saveSound(a, 1);
+  assert.equal(order(), 'bac');
+  library.saveSound({ ...a, volume: 1 });
+  assert.equal(order(), 'bac');
+  library.saveSound(c, 0);
+  assert.equal(order(), 'cba');
+});

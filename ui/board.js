@@ -90,23 +90,23 @@ function createPanel(id) {
   const find = (selector) => root.querySelector(selector);
   const knob = createKnob({
     label: '', value: NEW_VOLUME, reset: NEW_VOLUME,
-    onInput: (volume) => mixer.setVolume(id, volume),
+    onInput: (volume) => { if (!soundOf(id).muted) mixer.setVolume(id, volume); },
     onChange: (volume) => run('save-sound', { ...soundOf(id), volume }),
   });
   find('kbd').before(knob);
-  find('.play').addEventListener('click', () => press(id));
+  find('.play').addEventListener('click', (event) => {
+    if (!deleting) return press(id);
+    if (event.detail < 2) throwAway(id); // the second click of a double-click is on the panel that took its place
+  });
+  root.addEventListener('pointerdown', (event) => {
+    if (event.button === 0 && event.target.closest('.play, .title:read-only')) held = { id, x: event.clientX, y: event.clientY };
+  });
   find('.stop').addEventListener('click', () => mixer.stop(id));
   find('.edit').addEventListener('click', () => openEditor(id));
   find('.place').addEventListener('click', () => placeVideo(id));
   find('.loop').addEventListener('click', () => toggleLoop(id));
-  find('.cut-out').addEventListener('click', () => toggleCutOut(id));
-  find('.loop').hidden = !soundOf(id).place;
-  find('.delete').addEventListener('click', () => {
-    const sound = soundOf(id);
-    const at = listOf(sound).indexOf(sound);
-    run('remove-sound', id);
-    showToast(`Deleted ${sound.name}`, 'Undo', () => run('save-sound', sound, at));
-  });
+  find('.mute').addEventListener('click', () => toggleMute(id));
+  find('.loop').hidden = find('.mute').hidden = !soundOf(id).place;
   recordOn(find('.keys'), find('kbd'), () => soundOf(id)?.keys, (keys) => setKeys(id, keys));
 
   const title = find('.title');
@@ -166,7 +166,6 @@ async function loadSound(panel, { id, clips }) {
   } catch {
     Object.assign(panel, { buffer: null, still: null, cut: null, backdrops: new Map(), bars: null, broken: true });
   }
-  panel.find('.cut-out').hidden = !panel.backdrops.size;
   panel.find('.place').hidden = !panel.still;
   panel.root.classList.toggle('broken', panel.broken);
   panel.root.title = panel.broken ? 'This is empty, or a file of it is missing' : '';
@@ -226,7 +225,7 @@ function showPlaying(id) {
   });
 }
 
-function showPanels() {
+function arrangePanels() {
   for (const [id, panel] of panels) {
     if (soundOf(id)) continue;
     if (placed?.id === id) placeVideo(id); // which closes it
@@ -243,18 +242,162 @@ function showPanels() {
     showKeysOn(panel.find('.keys'), panel.find('kbd'), sound.keys);
     panel.find('kbd').classList.toggle('dead', dead);
     panel.find('.keys').title = dead ? 'Another app uses this shortcut. Set a different one' : 'Set a shortcut. Press again for none';
-    for (const [part, label] of [['.play', 'Play'], ['.stop', 'Stop'], ['.keys', 'Set a shortcut for'], ['.place', 'Place'], ['.loop', 'Loop'], ['.cut-out', 'Remove the green background of'], ['.edit', 'Edit'], ['.delete', 'Delete']]) panel.find(part).ariaLabel = `${label} ${sound.name}`;
+    for (const [part, label] of [['.play', deleting ? 'Delete' : 'Play'], ['.stop', 'Stop'], ['.keys', 'Set a shortcut for'], ['.place', 'Place'], ['.loop', 'Loop'], ['.mute', 'Mute'], ['.edit', 'Edit']]) panel.find(part).ariaLabel = `${label} ${sound.name}`;
     panel.find('.loop').ariaPressed = Boolean(sound.loop);
+    panel.find('.mute').ariaPressed = Boolean(sound.muted);
     const isCut = Boolean(sound.cutOut);
-    panel.find('.cut-out').ariaPressed = isCut;
     if (panel.isCut !== isCut) drawBars(Object.assign(panel, { isCut }), mixer.progress(sound.id));
     panel.knob.set(sound.volume, `Volume of ${sound.name}`);
     loadSound(panel, sound);
   });
 }
 
+function showPanels() {
+  glide(el('panels'), () => glide(el('clips'), arrangePanels));
+  if (dragged) letGo(false); // it is about an order that is no longer there
+}
+
 const resizing = new ResizeObserver(() => { for (const [id, panel] of panels) drawBars(panel, mixer.progress(id)); });
 for (const id of ['panels', 'clips']) resizing.observe(el(id));
+
+// ---- Moving and deleting: drag a panel to another place or into the trash, or press the trash and then the panels ----
+
+const SOFT = { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' };
+let deleting = false; // while a press on a panel deletes it
+let held = null; // { id, x, y }: where the pointer went down on a panel. It is a drag once it moves
+let dragged = null; // what is being dragged, from { id, x, y } on
+
+// Changes what is in a list, and lets its panels glide to their new places.
+function glide(list, change) {
+  const before = [...list.children].map((child) => [child, child.getBoundingClientRect()]);
+  for (const [child] of before) child.gliding?.cancel(); // goes on from where it is now
+  change();
+  for (const [child, from] of before) {
+    const to = child.getBoundingClientRect();
+    if (!child.isConnected || child === dragged?.root || (from.x === to.x && from.y === to.y)) continue;
+    child.gliding = child.animate({ translate: [`${from.x - to.x}px ${from.y - to.y}px`, 'none'] }, SOFT);
+  }
+}
+
+// A copy of a panel that flies over everything, because a list hides what leaves it. It shrinks towards `x`, `y`. The panel itself fades.
+function copyOf({ root }, x, y) {
+  const { left, top, width, height } = root.getBoundingClientRect();
+  const copy = root.cloneNode(true);
+  copy.inert = true;
+  copy.classList.add('flying');
+  copy.querySelector('.title').value = root.querySelector('.title').value; // neither this nor the picture is copied along
+  const picture = root.querySelector('canvas');
+  if (picture.width && picture.height) copy.querySelector('canvas').getContext('2d').drawImage(picture, 0, 0);
+  Object.assign(copy.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`, transformOrigin: `${x - left}px ${y - top}px` });
+  document.body.append(copy);
+  root.classList.add('lifted');
+  return Object.assign(copy, { from: { left, top, x, y } });
+}
+
+function fly(copy, right, down, look, then) {
+  copy.animate({ translate: `${right}px ${down}px`, ...look }, { ...SOFT, fill: 'forwards' }).onfinish = () => {
+    copy.remove();
+    then?.();
+  };
+}
+
+const middleOf = (element) => {
+  const { x, y, width, height } = element.getBoundingClientRect();
+  return { x: x + width / 2, y: y + height / 2 };
+};
+
+const thrown = []; // what the toast can bring back: sounds, and their places in the list
+
+async function throwAway(id, copy) {
+  const [sound, { root }] = [soundOf(id), panels.get(id)];
+  if (!copy) {
+    if (root.matches('.lifted')) return; // it is already on its way
+    const { x, y } = middleOf(root);
+    copy = copyOf({ root }, x, y);
+  }
+  const bin = middleOf(el('trash'));
+  fly(copy, bin.x - copy.from.x, bin.y - copy.from.y, { scale: 0.05, rotate: '30deg', opacity: 0.4 });
+  el('trash').animate({ scale: [1, 1.35, 1] }, { ...SOFT, delay: SOFT.duration / 2 });
+  if (el('toast').hidden) thrown.length = 0;
+  thrown.push([sound, listOf(sound).indexOf(sound)]);
+  showToast(`Deleted ${sound.name}${thrown.length > 1 ? ` and ${thrown.length - 1} more` : ''}`, 'Undo', async () => {
+    for (const [each, at] of thrown.splice(0).reverse()) await run('save-sound', each, at);
+  });
+  await run('remove-sound', id);
+  root.classList.remove('lifted'); // for when that failed
+}
+
+function showTrash() {
+  const { length } = tab === 'videos' ? state.videos : state.sounds;
+  deleting &&= length > 0;
+  el('trash').disabled = !length;
+  el('trash').ariaPressed = deleting;
+  document.body.classList.toggle('deleting', deleting);
+}
+el('trash').addEventListener('click', () => {
+  deleting = !deleting;
+  show(state);
+});
+
+function startDrag(pointer) {
+  const { id, x, y } = held;
+  held = null;
+  const panel = panels.get(id);
+  if (!panel) return; // deleted meanwhile
+  const list = panel.root.parentElement;
+  const all = [...list.querySelectorAll('.panel')];
+  const slots = all.map((root) => ({ x: root.offsetLeft + root.offsetWidth / 2, y: root.offsetTop + root.offsetHeight / 2 }));
+  const from = all.indexOf(panel.root);
+  dragged = { id, x, y, list, slots, from, at: from, root: panel.root, scroll: list.scrollTop, copy: copyOf(panel, x, y) };
+  list.setPointerCapture(pointer); // and so this is no click on the panel
+  document.body.classList.add('dragging');
+  requestAnimationFrame(function move() {
+    if (!dragged) return;
+    follow();
+    requestAnimationFrame(move);
+  });
+}
+
+// Puts the copy at the pointer, and the panel in the place that is nearest to it.
+function follow() {
+  const { x, y, list, slots, from, root, scroll, copy } = dragged;
+  const { top, bottom } = list.getBoundingClientRect();
+  if (y < top + 30) list.scrollTop -= 6;
+  else if (y > bottom - 30 && y < bottom) list.scrollTop += 6;
+  const [right, down] = [x - copy.from.x, y - copy.from.y];
+  copy.style.translate = `${right}px ${down}px`;
+  const bin = middleOf(el('trash'));
+  dragged.over = Math.hypot(x - bin.x, y - bin.y) < 32;
+  for (const each of [copy, el('trash')]) each.classList.toggle('over', dragged.over);
+  if (y > bottom) return; // on its way to the trash, the others stay where they are
+  const away = (slot) => Math.hypot(slots[from].x + right - slot.x, slots[from].y + down + list.scrollTop - scroll - slot.y);
+  const at = slots.reduce((best, slot, i) => (away(slot) < away(slots[best]) ? i : best), 0);
+  if (at === dragged.at) return;
+  dragged.at = at;
+  glide(list, () => list.insertBefore(root, [...list.children].filter((child) => child !== root)[at]));
+}
+
+// `keep` is whether the new place counts.
+function letGo(keep) {
+  if (!dragged) return;
+  if (keep) follow(); // to where the pointer went last
+  const { id, root, copy, from, at, over } = dragged;
+  dragged = null;
+  document.body.classList.remove('dragging');
+  el('trash').classList.remove('over');
+  if (keep && over) return throwAway(id, copy);
+  const { left, top } = root.getBoundingClientRect();
+  fly(copy, left - copy.from.left, top - copy.from.top, { scale: 1, rotate: '0deg' }, () => root.classList.remove('lifted'));
+  if (keep && at !== from) run('save-sound', soundOf(id), at);
+}
+
+document.addEventListener('pointermove', ({ clientX: x, clientY: y, buttons, pointerId }) => {
+  if (dragged) return Object.assign(dragged, { x, y });
+  if (!buttons) held = null; // let go outside the window
+  if (held && Math.hypot(x - held.x, y - held.y) > 5) startDrag(pointerId);
+});
+document.addEventListener('pointerup', () => { held = null; });
+for (const id of ['panels', 'clips']) el(id).addEventListener('lostpointercapture', () => letGo(true));
 
 // ---- Adding, in the last panel ----
 
@@ -532,6 +675,7 @@ function show(next) {
   el('pin').ariaPressed = state.pinned;
   masterKnob.set(state.master);
   setMaster(state.master);
+  showTrash();
   showPanels();
   showUpdate();
   showKeysOn(el('stop-keys'), el('stop-keys'), state.stopKeys);
@@ -545,6 +689,7 @@ function go(to) {
   if (BOARDS.includes(to)) tab = to;
   if (placed) placeVideo(placed.id); // which closes it
   if (take) take.stop(); // it could not be seen any more
+  deleting = false;
   hush();
   showProblem();
   tellKeyboard();

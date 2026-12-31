@@ -53,7 +53,7 @@ async function playVideo(id) {
   const [video, { buffer } = {}] = [soundOf(id), panels.get(id)];
   if (press !== presses || !video || !buffer) return;
   shown = id;
-  mixer.play(id, buffer, video.volume, video.loop);
+  mixer.play(id, buffer, video.muted ? 0 : video.volume, video.loop);
   camera.show(() => {
     const { place, cutOut: isCut, loop } = soundOf(id);
     const { film, file, crop } = reel.at(mixer.progress(id) * buffer.duration, { loop }) ?? {};
@@ -73,6 +73,13 @@ function toggleLoop(id) {
   const loop = !soundOf(id).loop;
   mixer.setLoop(id, loop);
   run('save-sound', { ...soundOf(id), loop });
+}
+
+// Its picture goes on.
+function toggleMute(id) {
+  const { muted, volume } = soundOf(id);
+  mixer.setVolume(id, muted ? volume : 0);
+  run('save-sound', { ...soundOf(id), muted: !muted });
 }
 
 function stopEverything() {
@@ -171,6 +178,7 @@ async function lookAt(clips) {
 const pictureOn = ({ still, cut, isCut }) => (isCut && cut) || still;
 
 async function toggleCutOut(id) {
+  if (editing === id) return change({ cutOut: !edit.cutOut }); // else saving the edit would undo it
   await run('save-sound', { ...soundOf(id), cutOut: !soundOf(id).cutOut });
   showPlacing();
 }

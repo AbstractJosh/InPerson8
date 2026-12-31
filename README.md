@@ -51,7 +51,10 @@ that app first.
 - **Volume:** drag a knob up or down, scroll on it, or double-click to put it back. The knob at the bottom is the master volume. It
   does not change your voice.
 - **Click a name** to rename the sound.
-- **The icons on a panel** set its shortcut, open it in the timeline and delete it. Press the shortcut icon twice for no shortcut.
+- **Drag a panel** to put it somewhere else on the board.
+- **The trash** is next to the master volume. Drag a panel into it to delete it. Or click the trash, click everything that has to go, and
+  click the trash again. **Undo** brings back what you deleted.
+- **The icons on a panel** set its shortcut and open it in the timeline. Press the shortcut icon twice for no shortcut.
   Shortcuts work in every app. A key on its own, such as F6, stops working elsewhere while InPerson8 is open.
 - **The pin** keeps the board on top. While it is on, clicking the board does not take the keyboard away from your game.
   A game in exclusive full screen still covers it, so use borderless or windowed mode.
@@ -66,10 +69,10 @@ that app first.
 - **One video plays at a time**, with its sound. The sound goes to your virtual mic if you have one, and you hear it either way.
 - **The place:** a video plays in the center, at half the size of the picture. Press the frame icon to put it somewhere else: drag it, or
   drag a corner to resize it. The arrow keys, + and - do the same. Double-click to put it back.
-- **Loop** plays a video until you press it again.
-- **Green screens** go away by themselves when you add a video that has one, and InPerson8 tells you. The icon with the person brings the
-  background back. It is on every video with green around the edges, because some grass looks like a green screen, and some green screens
-  do not.
+- **Loop** plays a video until you press it again. **Mute**, the speaker icon, plays it without its sound.
+- **Green screens** go away by themselves when you add a video that has one, and InPerson8 tells you. To bring the
+  background back, open the video in the timeline and press the icon with the person. It works for every video with green around the edges,
+  because some grass looks like a green screen, and some green screens do not.
 
 ## Other things
 

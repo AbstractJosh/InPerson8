@@ -34,7 +34,7 @@ const isClip = (lanes) => (clip) => isText(36)(clip?.id) && FILE.test(clip.file)
   && (clip.picture === undefined || isPicture(clip.picture));
 const isSound = (sound) => /^[0-9a-f-]{36}$/.test(sound?.id) && isText(80)(sound.name) && sound.name.trim() !== '' && isKeys(sound.keys) && number(0, 1)(sound.volume)
   && Number.isInteger(sound.lanes) && number(1, MAX_LANES)(sound.lanes) && Array.isArray(sound.clips) && sound.clips.every(isClip(sound.lanes))
-  && (sound.place === undefined || isPlace(sound.place)) && ['loop', 'cutOut'].every((name) => sound[name] === undefined || yesNo(sound[name]));
+  && (sound.place === undefined || isPlace(sound.place)) && ['loop', 'cutOut', 'muted'].every((name) => sound[name] === undefined || yesNo(sound[name]));
 
 // `most` is the largest file to copy, in bytes.
 function createLibrary({ dir, most = 500e6 }) {
@@ -82,14 +82,15 @@ function createLibrary({ dir, most = 500e6 }) {
       save();
     },
 
-    saveSound(sound, at = Infinity) {
+    // With `at` it also moves to that place in its list. A new one goes to the end without it.
+    saveSound(sound, at) {
       if (!isSound(sound)) throw new Error('That sound is not valid');
       checkFree(sound.keys, sound.id);
-      const { id, name, keys, volume, lanes, clips, place, loop, cutOut } = sound;
-      const clean = { id, name: name.trim(), keys, volume, lanes, clips, ...(place && { place }), ...(loop && { loop }), ...(cutOut && { cutOut }) };
+      const { id, name, keys, volume, lanes, clips, place, loop, cutOut, muted } = sound;
+      const clean = { id, name: name.trim(), keys, volume, lanes, clips, ...(place && { place }), ...(loop && { loop }), ...(cutOut && { cutOut }), ...(muted && { muted }) };
       const list = place ? 'videos' : 'sounds';
-      const known = library[list].some((other) => other.id === id);
-      library[list] = known ? library[list].map((other) => (other.id === id ? clean : other)) : library[list].toSpliced(at, 0, clean);
+      const before = library[list].findIndex((other) => other.id === id);
+      library[list] = library[list].filter((other) => other.id !== id).toSpliced(at ?? (before < 0 ? Infinity : before), 0, clean);
       save();
     },
 

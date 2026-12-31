@@ -31,6 +31,8 @@ const clipEls = new Map();
 const screenReel = createReel(() => { if (editing) draw(); });
 el('screen').prepend(...screenReel.films);
 let cropping = false; // while the frame for that is over it
+let backdrops = new Map(); // file -> the green around the edges of its picture
+const cutPicture = el('cut-picture').getContext('2d', { willReadFrequently: true }); // over the film, when its background is removed
 
 // Only the user hears the editor. It never goes to the virtual mic.
 const speakers = new AudioContext({ sampleRate: RATE });
@@ -111,6 +113,7 @@ async function addClips(files, at = null, lane = 0) {
     }
   }
   document.body.classList.remove('busy');
+  if (editing === id && isVideo()) findBackdrops();
   if (problems.length) showProblem(problems.join('. '));
 }
 
@@ -250,17 +253,35 @@ function draw() {
 
 function showPicture() {
   screenReel.set(edit.clips);
-  const { film, crop = WHOLE } = screenReel.at(now(), { playing: Boolean(playing) }) ?? {};
+  const { film, file, crop = WHOLE } = screenReel.at(now(), { playing: Boolean(playing) }) ?? {};
+  const backdrop = edit.cutOut && backdrops.get(file);
   for (const each of screenReel.films) each.classList.toggle('shown', each === film);
   el('screen').classList.toggle('cropping', cropping);
+  el('screen').classList.toggle('cut-out', Boolean(backdrop));
   el('cropping').hidden = !cropping || !film?.videoWidth;
   if (!film) return;
   const sides = [crop.y, 1 - crop.x - crop.width, 1 - crop.y - crop.height, crop.x];
   film.style.objectViewBox = cropping ? '' : `inset(${sides.map((side) => `${Math.max(0, side) * 100}%`).join(' ')})`;
-  const { left, top, width, height } = filmBox(film, cropping ? WHOLE : crop);
+  const part = cropping ? WHOLE : crop;
+  const { left, top, width, height } = filmBox(film, part);
   film.style.clipPath = cropping ? '' : `inset(${top}px ${left}px)`; // else what was cut off still shows next to it
+  if (backdrop) {
+    const small = Math.min(1, 640 / width); // enough to see it, and quick in a large window
+    const isThere = film.readyState >= 2 && drawCutOut(cutPicture, film, cropOf(part, { width: film.videoWidth, height: film.videoHeight }), backdrop, width * small, height * small);
+    Object.assign(el('cut-picture').style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
+    if (!isThere) requestAnimationFrame(() => { if (editing) draw(); }); // a film tells when it has jumped, but not when it is ready to be drawn
+  }
   if (!cropping) return;
   Object.assign(el('cropping').style, { left: `${left + crop.x * width}px`, top: `${top + crop.y * height}px`, width: `${crop.width * width}px`, height: `${crop.height * height}px` });
+}
+
+// Looks for green around the edges of what is on the timeline.
+async function findBackdrops() {
+  const id = editing;
+  const found = await lookAt(edit.clips).catch(() => null); // a picture that is missing has none
+  if (!found || editing !== id) return;
+  backdrops = found.backdrops;
+  showEditor();
 }
 
 // Where a film is on the screen, when `crop` is the part of it that is shown.
@@ -329,6 +350,9 @@ function showEditor() {
   el('snap').ariaPressed = snapping;
   el('crop').ariaPressed = cropping;
   el('crop').disabled = !clips.some(({ picture }) => picture);
+  const hasGreen = clips.some(({ picture }) => backdrops.has(picture?.file));
+  el('cut-out').disabled = !hasGreen;
+  el('cut-out').ariaPressed = hasGreen && edit.cutOut;
   el('scroller').dataset.tool = tool;
   el('undo').disabled = !past.length;
   el('redo').disabled = !future.length;
@@ -567,6 +591,7 @@ const actions = {
   delete: (event) => erase(event.shiftKey),
   'add-audio': () => el('files').click(),
   crop: toggleCrop,
+  'cut-out': () => change({ cutOut: !edit.cutOut }),
   'add-lane': () => change({ lanes: Math.min(MOST_LANES, edit.lanes + 1) }),
   save: () => save(false),
   'save-new': () => save(true),
@@ -624,17 +649,19 @@ document.addEventListener('keydown', (event) => {
 
 async function openEditor(id) {
   const from = view;
-  const { clips, lanes } = soundOf(id);
+  const { clips, lanes, place, cutOut } = soundOf(id);
   document.body.classList.add('busy');
   const files = await loadFiles(clips).catch(() => new Map());
   document.body.classList.remove('busy');
   if (view !== from) return; // the user went elsewhere meanwhile
   files.forEach((buffer, file) => keep(file, buffer));
   editing = id;
-  edit = saved = { lanes, clips: clips.filter(({ file }) => files.has(file)).map((clip) => ({ ...clip, pitch: clip.pitch ?? 0 })) };
+  edit = saved = { lanes, clips: clips.filter(({ file }) => files.has(file)).map((clip) => ({ ...clip, pitch: clip.pitch ?? 0 })), ...(place && { cutOut: Boolean(cutOut) }) };
+  backdrops = panels.get(id)?.backdrops ?? new Map();
   [past, future, selected, tool, playhead, cropping] = [[], [], [], 'select', 0, false];
   const what = isVideo() ? 'video' : 'sound';
-  el('screen').hidden = el('crop').hidden = !isVideo();
+  el('screen').hidden = el('crop').hidden = el('cut-out').hidden = !isVideo();
+  if (isVideo() && !panels.get(id)?.backdrops) findBackdrops(); // it was only just added
   el('add-audio').textContent = isVideo() ? 'Add files' : 'Add audio';
   el('empty').textContent = isVideo() ? 'Drop videos or audio here, or press Add files' : 'Drop audio here, or press Add audio';
   el('save-new').textContent = `Save as new ${what}`;
@@ -658,7 +685,6 @@ function closeEditor() {
 
 let saving = false;
 async function save(asNew) {
-  const { lanes } = edit;
   const clips = dock(edit.clips); // a sound must not start with silence that the edit left behind
   if (!clips.length || saving) return;
   saving = true;
@@ -666,8 +692,8 @@ async function save(asNew) {
     const { sounds, videos } = await app.run('state'); // a new name may still be on its way here
     const list = isVideo() ? videos : sounds;
     const latest = list.find(({ id }) => id === editing);
-    if (asNew) await app.run('save-sound', { ...latest, id: crypto.randomUUID(), name: `${latest.name.slice(0, 75)} copy`, keys: '', clips, lanes }, list.indexOf(latest) + 1);
-    else await app.run('save-sound', { ...latest, clips, lanes });
+    if (asNew) await app.run('save-sound', { ...latest, id: crypto.randomUUID(), name: `${latest.name.slice(0, 75)} copy`, keys: '', ...edit, clips }, list.indexOf(latest) + 1);
+    else await app.run('save-sound', { ...latest, ...edit, clips });
     closeEditor();
   } catch (error) {
     closing = false;

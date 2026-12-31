@@ -129,11 +129,31 @@ meter::-webkit-meter-optimum-value { border-radius: 2px; background: var(--accen
 .panel .icons .icon { flex: 0 1 28px; min-width: 0; color: var(--muted); }
 .panel .icons svg { width: 18px; height: 18px; }
 .panel .icons .icon:hover { background: #2a2a2c; color: var(--text); }
-.panel .icons .icon.delete:hover { color: var(--bad); }
+.panel .mute[aria-pressed="false"] .off, .panel .mute[aria-pressed="true"] .on { display: none; }
+.panel:has(.mute[aria-pressed="true"]) .knob { opacity: 0.4; }
 .panel .icons .icon[aria-pressed="true"] { color: var(--accent); }
 .panel .stop { position: absolute; top: 6px; right: 6px; color: var(--accent); }
 .panel .stop svg { fill: currentColor; }
 @container (max-width: 116px) { .panel .title { max-height: 20px; } .panel .knob { margin: -4px 0; } .panel .icons { margin-top: -4px; } }
+
+/* Moving and deleting panels */
+.panel.lifted { opacity: 0.25; }
+.panel.flying { position: fixed; z-index: 3; opacity: 1; scale: 1.06; rotate: 2deg; animation: none; box-shadow: 0 16px 40px rgb(0 0 0 / 60%); transition: scale 180ms var(--ease), rotate 180ms var(--ease), opacity 180ms var(--ease); }
+@starting-style { .panel.flying { scale: 1; rotate: 0deg; } }
+.panel.flying.over { scale: 0.4; rotate: 8deg; opacity: 0.8; }
+.dragging * { cursor: grabbing !important; }
+#trash { position: relative; z-index: 4; width: 36px; padding: 0; transition: scale 180ms var(--ease), color 150ms var(--ease), background-color 150ms var(--ease); }
+#trash svg { width: 18px; height: 18px; }
+#trash:disabled { color: #4a4a4d; }
+.dragging #trash { scale: 1.25; background: var(--raised); color: var(--text); }
+.dragging #trash.over { scale: 1.6; }
+:is(#trash.over, .deleting #trash) { background: #46292b; color: var(--bad); }
+.deleting .panel { animation: shake 160ms ease-in-out infinite alternate; }
+.deleting .panel:nth-child(even) { animation-delay: -160ms; }
+@keyframes shake { from { rotate: -0.6deg; } to { rotate: 0.6deg; } }
+.deleting .panel:hover { border-color: var(--bad); background: rgb(240 134 138 / 12%); }
+.deleting .panel > :not(.play) { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .deleting .panel { animation: none; } }
 
 /* The last panel adds a sound, or a video */
 .adder { border-style: dashed; border-color: rgb(244 242 238 / 18%); }
@@ -169,7 +189,7 @@ meter::-webkit-meter-optimum-value { border-radius: 2px; background: var(--accen
 :is(#placing, #cropping) .corner:nth-of-type(2) { top: 0; right: 0; border-width: 3px 3px 0 0; cursor: nesw-resize; }
 :is(#placing, #cropping) .corner:nth-of-type(3) { bottom: 0; left: 0; border-width: 0 0 3px 3px; cursor: nesw-resize; }
 :is(#placing, #cropping) .corner:nth-of-type(4) { bottom: 0; right: 0; border-width: 0 3px 3px 0; }
-.panel :is(.place, .cut-out) .inner { fill: currentColor; stroke: none; }
+:is(.panel .place, #cut-out) .inner { fill: currentColor; stroke: none; }
 
 .board > footer { display: flex; align-items: center; gap: 16px; flex: none; min-height: 64px; padding: 0 16px; border-top: 1px solid var(--line); }
 .board > footer button:not(.link) { height: 32px; padding: 0 12px; font-size: 13px; }
@@ -241,12 +261,15 @@ dialog .actions button:first-child { margin-right: auto; }
 .tools .clip-knobs { display: flex; align-items: center; gap: 6px; margin-left: auto; color: var(--secondary); font-size: 13px; }
 .tools .clip-knobs.off { visibility: hidden; }
 .clip-knobs .knob + span { margin-left: 6px; }
-@media (max-width: 700px) { .tools .gap { display: none; } .tools button:not(.icon) { padding: 0 8px; } }
+@media (max-width: 700px) { .tools { gap: 2px; } .tools .gap { display: none; } .tools button:not(.icon) { padding: 0 8px; } }
 
 #screen { position: relative; overflow: hidden; flex: none; height: 42%; margin: 12px 16px; border-radius: 6px; background: #000; }
 #screen video { position: absolute; inset: 0; width: 100%; height: 100%; }
 #screen video:not(.shown) { visibility: hidden; }
 #screen.cropping video { inset: 16px; width: calc(100% - 32px); height: calc(100% - 32px); } /* room to take the frame from outside */
+#cut-picture { position: absolute; background: repeating-conic-gradient(#29292b 0 25%, #1c1c1e 0 50%) 0 0 / 16px 16px; } /* the squares that stand for nothing */
+#screen:not(.cut-out) #cut-picture { display: none; }
+#screen.cut-out video { opacity: 0; }
 #cropping { position: absolute; z-index: 1; outline: 1px solid var(--accent); box-shadow: 0 0 0 100vmax rgb(0 0 0 / 65%); touch-action: none; }
 #cropping:focus-visible { outline-width: 2px; outline-offset: 0; }
 #cropping::before { content: ''; position: absolute; inset: -14px; }

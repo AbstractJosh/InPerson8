@@ -152,7 +152,7 @@ and changes the same files, so this starts once that is committed.
 ## Added during step 1
 
 - **Green screens.** Joshy asked for this. A video with the green of a screen along its edges loses that background when it is added, with a
-  message to undo it. A button on its panel turns it off and on. Other green edges, such as grass, get the button only.
+  message to undo it. A button in its timeline turns it off and on. Other green edges, such as grass, get the button only.
 - **The files of videos are in `videos/`**, not in `sounds/`: version 1.3.1 deletes every file in `sounds/` that no sound uses.
 - **A chosen webcam that is not connected** is never replaced by another one. The switch says so and stays off.
 
@@ -161,6 +161,9 @@ and changes the same files, so this starts once that is committed.
 - **YouTube slows down for large requests**, from about 10 MB: 19 MB took 39 seconds. So the download and the player ask for pieces of 8 MB.
 - **Video files can be added to a video** in the timeline, not only audio files.
 - **Recording from the camera** is dropped. Joshy did not want it any more.
+- **Fewer buttons on a panel.** Joshy asked for this. Removing the background moved to the timeline, which shows the result. There is one trash
+  for both boards, next to the master volume: drag a panel into it, or press it and then the panels that have to go. Dragging also changes
+  the order. In return, videos got a mute button. It silences the video for everyone, and its picture goes on.
 - **Crop.** Joshy asked for this, to get rid of black bars. A button in the timeline of a video puts a frame around what is kept. When the
   picture has black bars, the frame starts without them. What is left fits in the same box in the camera, so it gets bigger. The crop is
   stored with each clip, and for now it is the same for all clips of one file.

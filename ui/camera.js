@@ -1,6 +1,18 @@
 // The picture on the video board: a video over the webcam. While the camera is on, other people see it too.
 const FRAMES = 30; // in a second
 
+// Draws a part of a film on a canvas, without its background. Brings false when the film had no picture yet.
+function drawCutOut(context, film, { x, y, width, height }, backdrop, wide, high) {
+  const { canvas } = context;
+  [canvas.width, canvas.height] = [Math.ceil(wide), Math.ceil(high)]; // which also empties it
+  context.drawImage(film, x, y, width, height, 0, 0, canvas.width, canvas.height);
+  const picture = context.getImageData(0, 0, canvas.width, canvas.height);
+  const isThere = picture.data[3] > 0;
+  cutOut(picture.data, backdrop);
+  context.putImageData(picture, 0, 0);
+  return isThere;
+}
+
 // `onFrame` gets every picture while the camera is on, as NV12, always in the same bytes. `onLost` is for a webcam that is unplugged.
 function createCamera({ canvas, onFrame, onLost }) {
   const context = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
@@ -30,15 +42,9 @@ function createCamera({ canvas, onFrame, onLost }) {
     if (!element || element.readyState < 2) return; // there is no picture, or not yet
     const part = cropOf(crop, { width: element.videoWidth, height: element.videoHeight });
     const { x, y, width, height } = boxOf(place, part);
-    const from = [part.x, part.y, part.width, part.height];
-    if (!backdrop) return context.drawImage(element, ...from, x, y, width, height);
-    const { canvas: cut } = cutting;
-    [cut.width, cut.height] = [Math.ceil(width), Math.ceil(height)]; // which also empties it
-    cutting.drawImage(element, ...from, 0, 0, cut.width, cut.height);
-    const picture = cutting.getImageData(0, 0, cut.width, cut.height);
-    cutOut(picture.data, backdrop);
-    cutting.putImageData(picture, 0, 0);
-    context.drawImage(cut, x, y, width, height);
+    if (!backdrop) return context.drawImage(element, part.x, part.y, part.width, part.height, x, y, width, height);
+    drawCutOut(cutting, element, part, backdrop, width, height);
+    context.drawImage(cutting.canvas, x, y, width, height);
   }
 
   // A timer, because a window that is minimized gets no animation frames.
